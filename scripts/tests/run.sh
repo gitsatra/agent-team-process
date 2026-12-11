@@ -307,6 +307,19 @@ test_update_finds_state_from_subdir() {
   [ -L "$d/.claude/skills/triage" ] || { fail "update from subdir did not use project state"; return 1; }
 }
 
+test_update_from_subdir_keeps_global_mode() {
+  local h status
+  h=$(mktemp -d "$TMP_ROOT/home.XXXXXX")
+  HOME="$h" "$ROOT/scripts/install.sh" --global --agent claude >/dev/null 2>&1
+  mkdir -p "$h/work/deep"
+  ( cd "$h/work/deep" && HOME="$h" AGENT_TEAM_NO_PULL=1 "$ROOT/scripts/update.sh" ) >/dev/null 2>&1
+  status=$?
+  assert_eq "$status" "0" || return 1
+  assert_not_exists "$h/AGENTS.md" || { fail "update from a subdir wrote a project AGENTS.md into HOME"; return 1; }
+  assert_not_exists "$h/CLAUDE.md" || { fail "update from a subdir wrote a project CLAUDE.md into HOME"; return 1; }
+  assert_contains "MODE=global" "$(cat "$h/.agent-team/install.conf")"
+}
+
 test_uninstall_preserves_user_settings_and_hook() {
   local d
   d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
@@ -437,6 +450,7 @@ run_test "structure: files, links, names, size" bash "$ROOT/scripts/tests/check-
 run_test "review: evidence pipe escaped once" test_evidence_pipe_escaped_once
 run_test "review: update falls back when source moved" test_update_falls_back_when_source_moved
 run_test "review: update finds state from subdir" test_update_finds_state_from_subdir
+run_test "review: update from subdir keeps global mode" test_update_from_subdir_keeps_global_mode
 run_test "review: uninstall keeps user settings hook" test_uninstall_preserves_user_settings_and_hook
 run_test "review: guard parser is not greedy" test_guard_parser_is_not_greedy
 run_test "review: install kit surface" test_install_kit_surface

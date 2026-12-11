@@ -38,8 +38,18 @@ if [ -z "$MODE" ]; then
   probe=$PWD
   while :; do
     if [ -f "$probe/.agent-team/install.conf" ]; then
-      MODE=project
-      PROJECT_DIR=$probe
+      # A global install keeps its state at $HOME/.agent-team/install.conf,
+      # which is also the top of the project walk-up. Treat HOME as global,
+      # otherwise the walk-up would "find" a project at HOME and reinstall
+      # into the home directory.
+      saved_mode=$(sed -n 's/^MODE=//p' "$probe/.agent-team/install.conf" | head -n 1)
+      if [ "$saved_mode" = global ] ||
+         { [ -z "$saved_mode" ] && [ -n "${HOME:-}" ] && [ "$probe" = "$HOME" ]; }; then
+        MODE=global
+      else
+        MODE=project
+        PROJECT_DIR=$probe
+      fi
       break
     fi
     [ "$probe" = "/" ] && break
