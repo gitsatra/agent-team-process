@@ -3,6 +3,8 @@ name: data
 description: Use for schema, migration, query, index, transaction, and data-privacy work. Requires migration evidence and query plans before delivery.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # Data domain skill
 
 ## When to use

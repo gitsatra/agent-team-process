@@ -39,12 +39,29 @@ if [ ! -s "$ledger" ]; then
 HEADER
 fi
 
-tmp=$(mktemp) || exit 2
-trap 'rm -f "$tmp"' EXIT
+tmp=$(mktemp "${TMPDIR:-/tmp}/atp-evidence.XXXXXX") || exit 2
+lock="$ledger.lock"
+locked=0
+cleanup() {
+  rm -f "$tmp"
+  [ "$locked" = 1 ] && rmdir "$lock" 2>/dev/null
+}
+trap cleanup EXIT
 
 "$@" >"$tmp" 2>&1
 status=$?
 cat "$tmp"
+
+# Serialize the numbering and append so parallel checks do not collide.
+i=0
+while [ "$i" -lt 100 ]; do
+  if mkdir "$lock" 2>/dev/null; then
+    locked=1
+    break
+  fi
+  sleep 0.02 2>/dev/null || sleep 1
+  i=$((i + 1))
+done
 
 count=$(grep -c '^| [0-9]' "$ledger" 2>/dev/null)
 case "$count" in
@@ -53,17 +70,20 @@ esac
 count=$((count + 1))
 
 escape_cell() {
-  printf '%s' "$1" | tr '\n\r\t' '   ' | sed 's/|/\\|/g; s/`/\\`/g'
+  printf '%s' "$1" | tr '\n\r\t' '   ' | sed 's/|/\\|/g'
 }
 
+# %q already backslash-escapes spaces and pipes; escape only backticks so the
+# Markdown code span stays intact.
 command_display=$(printf '%q ' "$@")
+command_display=$(printf '%s' "$command_display" | sed 's/`/\\`/g')
 excerpt=$(tr '\n\r\t' '   ' <"$tmp" | cut -c1-200)
 [ -n "$excerpt" ] || excerpt='(no output)'
 
 printf '| %s | %s | `%s` | %s | %s | %s |\n' \
   "$count" \
   "$(escape_cell "$label")" \
-  "$(escape_cell "$command_display")" \
+  "$command_display" \
   "$status" \
   "$(escape_cell "$excerpt")" \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \

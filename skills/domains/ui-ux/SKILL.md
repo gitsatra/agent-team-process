@@ -3,6 +3,8 @@ name: ui-ux
 description: Use for interface work — layout, states, accessibility, responsiveness, and visual consistency. Carries the UI/UX quality checklist and the evidence required before delivery.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # UI/UX domain skill
 
 ## When to use

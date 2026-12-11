@@ -11,6 +11,7 @@ END='<!-- agent-team:end -->'
 MODE=project
 PROJECT_DIR=$PWD
 DRY_RUN=0
+SETTINGS_CREATED=0
 
 usage() {
   cat <<'USAGE'
@@ -38,15 +39,21 @@ if [ "$MODE" = project ]; then
   PROJECT_DIR=$(cd "$PROJECT_DIR" && pwd)
   TARGET=$PROJECT_DIR
   STATE="$PROJECT_DIR/.agent-team/install.conf"
+  KIT_DIR="$PROJECT_DIR/.agent-team/kit"
 else
   [ -n "${HOME:-}" ] || { printf 'uninstall: HOME is not set\n' >&2; exit 2; }
   TARGET=$HOME
   STATE="$HOME/.agent-team/install.conf"
+  KIT_DIR="$HOME/.agent-team/kit"
 fi
 
 if [ -f "$STATE" ]; then
   saved=$(sed -n 's/^SOURCE=//p' "$STATE" | head -n 1)
   [ -n "$saved" ] && SOURCE=$saved
+  saved_kit=$(sed -n 's/^KIT=//p' "$STATE" | head -n 1)
+  [ -n "$saved_kit" ] && KIT_DIR=$saved_kit
+  saved_settings=$(sed -n 's/^SETTINGS_CREATED=//p' "$STATE" | head -n 1)
+  [ -n "$saved_settings" ] && SETTINGS_CREATED=$saved_settings
 fi
 
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -85,7 +92,7 @@ strip_block() {
   say "remove block: $file"
   [ "$DRY_RUN" = 1 ] && return 0
   backup_file "$file"
-  tmp=$(mktemp)
+  tmp=$(mktemp "${TMPDIR:-/tmp}/atp-uninstall.XXXXXX")
   awk -v b="$BEGIN" -v e="$END" '
     $0 == b { inb = 1; next }
     $0 == e { inb = 0; next }
@@ -95,11 +102,25 @@ strip_block() {
 }
 
 for dir in "$TARGET"/.claude/skills/* "$TARGET"/.claude/agents/* \
-           "$TARGET"/.claude/commands/* "$TARGET"/.agents/skills/*; do
+           "$TARGET"/.claude/commands/* "$TARGET"/.agents/skills/* \
+           "$KIT_DIR"/*; do
   [ -e "$dir" ] || [ -L "$dir" ] || continue
   remove_link "$dir"
 done
-remove_link "$TARGET/.claude/hooks/guard-bash.sh"
+
+# Keep the hooks while a user's settings.json still points at them.
+settings_file="$TARGET/.claude/settings.json"
+if [ -f "$settings_file" ] && [ "$SETTINGS_CREATED" != 1 ]; then
+  say "keep hooks: $settings_file still references them"
+else
+  remove_link "$TARGET/.claude/hooks/guard-bash.sh"
+  remove_link "$TARGET/.claude/hooks/require-evidence.sh"
+  if [ "$SETTINGS_CREATED" = 1 ] && [ -f "$settings_file" ]; then
+    say "remove: $settings_file"
+    backup_file "$settings_file"
+    [ "$DRY_RUN" = 1 ] || rm -f "$settings_file"
+  fi
+fi
 
 for file in "$TARGET"/CLAUDE.md "$TARGET"/AGENTS.md "$TARGET"/GEMINI.md \
             "$TARGET"/.claude/CLAUDE.md "$TARGET"/.gemini/GEMINI.md \
@@ -121,6 +142,8 @@ if [ -f "$STATE" ]; then
   [ "$DRY_RUN" = 1 ] || rm -f "$STATE"
   [ "$DRY_RUN" = 1 ] || rmdir "$(dirname "$STATE")" 2>/dev/null || true
 fi
+
+[ -d "$KIT_DIR" ] && [ "$DRY_RUN" = 0 ] && rmdir "$KIT_DIR" 2>/dev/null || true
 
 say "uninstalled (backups: $BACKUP_ROOT)"
 [ "$DRY_RUN" = 1 ] && say "dry run: nothing was removed"

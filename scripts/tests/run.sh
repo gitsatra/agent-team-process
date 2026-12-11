@@ -5,7 +5,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PASS=0
 FAIL=0
-TMP_ROOT=$(mktemp -d)
+TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/atp-tests.XXXXXX")
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 fail() {
@@ -182,7 +182,8 @@ test_install_project_creates_surface() {
   [ -L "$d/.claude/agents/reviewer.md" ] || fail "missing reviewer agent" || return 1
   [ -L "$d/.claude/commands/verify.md" ] || fail "missing verify command" || return 1
   [ -x "$d/.claude/hooks/guard-bash.sh" ] || fail "hook not executable" || return 1
-  [ -L "$d/AGENTS.md" ] || fail "AGENTS.md not linked" || return 1
+  assert_file "$d/AGENTS.md" || return 1
+  assert_contains "KIT ROOT: .agent-team/kit" "$(cat "$d/AGENTS.md")" || return 1
   assert_contains "agent-team:begin" "$(cat "$d/CLAUDE.md")" || return 1
   assert_file "$d/.claude/settings.json" || return 1
   python3 -c "import json;json.load(open('$d/.claude/settings.json'))" || return 1
@@ -233,7 +234,7 @@ test_install_global_uses_home() {
   [ -L "$h/.claude/skills/triage" ] || fail "missing global skill" || return 1
   [ -L "$h/.claude/agents/reviewer.md" ] || fail "missing global agent" || return 1
   [ -L "$h/.agents/skills/triage" ] || fail "missing .agents skill" || return 1
-  assert_contains "@$ROOT/AGENTS.md" "$(cat "$h/.claude/CLAUDE.md")" || return 1
+  assert_contains "@$h/.agent-team/kit/AGENTS.md" "$(cat "$h/.claude/CLAUDE.md")" || return 1
   assert_file "$h/.codex/AGENTS.md"
 }
 
@@ -266,6 +267,154 @@ test_update_repairs_broken_symlink() {
   [ -L "$d/.claude/skills/triage" ] || fail "update did not repair the skill link"
 }
 
+# --- review findings -------------------------------------------------------
+
+test_evidence_pipe_escaped_once() {
+  local d ledger
+  d=$(mktemp -d "$TMP_ROOT/ev.XXXXXX")
+  AGENT_PROJECT_DIR="$d" "$ROOT/scripts/evidence.sh" pipe -- \
+    bash -c 'echo a | cat' >/dev/null
+  ledger="$d/.agent/evidence.md"
+  assert_contains '\|' "$(cat "$ledger")" || return 1
+  if grep -q '\\\\|' "$ledger"; then
+    fail "command pipe was double-escaped"
+    return 1
+  fi
+}
+
+test_update_falls_back_when_source_moved() {
+  local d status
+  d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude >/dev/null 2>&1
+  grep -v '^SOURCE=' "$d/.agent-team/install.conf" >"$d/state.tmp"
+  printf 'SOURCE=/nonexistent/agent-team-process\n' >>"$d/state.tmp"
+  mv "$d/state.tmp" "$d/.agent-team/install.conf"
+  AGENT_TEAM_NO_PULL=1 "$ROOT/scripts/update.sh" --project "$d" >/dev/null 2>&1
+  status=$?
+  assert_eq "$status" "0" || return 1
+  [ -L "$d/.claude/skills/triage" ] || { fail "update did not restore the link"; return 1; }
+  assert_contains "SOURCE=$ROOT" "$(cat "$d/.agent-team/install.conf")"
+}
+
+test_update_finds_state_from_subdir() {
+  local d status
+  d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude >/dev/null 2>&1
+  mkdir -p "$d/src/deep"
+  ( cd "$d/src/deep" && AGENT_TEAM_NO_PULL=1 "$ROOT/scripts/update.sh" ) >/dev/null 2>&1
+  status=$?
+  assert_eq "$status" "0" || return 1
+  [ -L "$d/.claude/skills/triage" ] || { fail "update from subdir did not use project state"; return 1; }
+}
+
+test_uninstall_preserves_user_settings_and_hook() {
+  local d
+  d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
+  mkdir -p "$d/.claude"
+  printf '{ "permissions": { "allow": [] } }\n' >"$d/.claude/settings.json"
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude >/dev/null 2>&1
+  "$ROOT/scripts/uninstall.sh" --project "$d" >/dev/null 2>&1
+  assert_file "$d/.claude/settings.json" || return 1
+  [ -e "$d/.claude/hooks/guard-bash.sh" ] || { fail "hook removed while settings still reference it"; return 1; }
+}
+
+test_guard_parser_is_not_greedy() {
+  local out status
+  out=$(printf '%s' '{"tool_input":{"command":"echo hi","description":"mentions rm -rf /"}}' | "$ROOT/claude/hooks/guard-bash.sh" 2>&1)
+  status=$?
+  assert_eq "$status" "0" || { fail "benign command blocked: $out"; return 1; }
+
+  printf '%s' '{"tool_input":{"command":"rm -fr /"}}' | "$ROOT/claude/hooks/guard-bash.sh" >/dev/null 2>&1
+  assert_eq "$?" "2" || { fail "rm -fr / was not blocked"; return 1; }
+
+  printf '%s' '{"tool_input":{"command":"rm -rf \"$HOME\""}}' | "$ROOT/claude/hooks/guard-bash.sh" >/dev/null 2>&1
+  assert_eq "$?" "2"
+}
+
+test_install_kit_surface() {
+  local d status
+  d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
+  "$ROOT/scripts/install.sh" --project "$d" --agent all >/dev/null 2>&1
+  status=$?
+  assert_eq "$status" "0" || return 1
+  [ -e "$d/.agent-team/kit/process/triage.md" ] || { fail "kit has no process docs"; return 1; }
+  [ -e "$d/.agent-team/kit/registry.md" ] || { fail "kit has no registry"; return 1; }
+  [ -x "$d/.agent-team/kit/scripts/evidence.sh" ] || { fail "kit has no evidence script"; return 1; }
+  [ -e "$d/.agent-team/kit/skills/triage/SKILL.md" ] || { fail "kit has no skills"; return 1; }
+  assert_contains "KIT ROOT: .agent-team/kit" "$(cat "$d/AGENTS.md")"
+}
+
+test_install_existing_agents_import() {
+  local d
+  d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
+  printf '# Project rules\nUse tabs, never spaces.\n' >"$d/AGENTS.md"
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude >/dev/null 2>&1
+  assert_contains "Use tabs" "$(cat "$d/AGENTS.md")" || return 1
+  assert_contains "KIT ROOT: .agent-team/kit" "$(cat "$d/AGENTS.md")" || return 1
+  assert_contains "@AGENTS.md" "$(cat "$d/CLAUDE.md")" || return 1
+  if grep -q "@$ROOT/AGENTS.md" "$d/CLAUDE.md"; then
+    fail "CLAUDE.md skipped the project AGENTS.md"
+    return 1
+  fi
+}
+
+test_install_unterminated_block_is_safe() {
+  local d
+  d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
+  printf '# mine\n<!-- agent-team:begin -->\nold block\nkeep-after-marker\n' >"$d/CLAUDE.md"
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude >/dev/null 2>&1
+  assert_contains "keep-after-marker" "$(cat "$d/CLAUDE.md")"
+}
+
+test_install_force_replaces_conflict() {
+  local d
+  d=$(mktemp -d "$TMP_ROOT/in.XXXXXX")
+  mkdir -p "$d/.claude/skills/triage"
+  printf 'user content\n' >"$d/.claude/skills/triage/keep.txt"
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude >/dev/null 2>&1
+  [ -f "$d/.claude/skills/triage/keep.txt" ] || { fail "default install replaced a user directory"; return 1; }
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude --force >/dev/null 2>&1
+  [ -L "$d/.claude/skills/triage" ] || { fail "--force did not replace the conflict"; return 1; }
+}
+
+test_install_path_with_spaces() {
+  local d status
+  d="$TMP_ROOT/proj one"
+  mkdir -p "$d"
+  "$ROOT/scripts/install.sh" --project "$d" --agent claude >/dev/null 2>&1
+  status=$?
+  assert_eq "$status" "0" || return 1
+  python3 - "$d" <<'PY' || return 1
+import json, os, sys, shlex
+d = sys.argv[1]
+s = json.load(open(os.path.join(d, ".claude/settings.json")))
+cmd = s["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+parts = shlex.split(cmd)
+if len(parts) != 1 or not os.path.exists(parts[0]):
+    raise SystemExit("hook command is not a single existing path: %r -> %r" % (cmd, parts))
+PY
+}
+
+test_stop_hook_requires_ledger() {
+  local d transcript hook status
+  d=$(mktemp -d "$TMP_ROOT/stop.XXXXXX")
+  transcript="$d/transcript.jsonl"
+  hook="$ROOT/claude/hooks/require-evidence.sh"
+  printf '%s\n' '{"role":"assistant","content":"VERIFIED: tests pass"}' >"$transcript"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | "$hook" >/dev/null 2>&1 )
+  status=$?
+  assert_eq "$status" "2" || { fail "stop hook allowed a claim without a ledger"; return 1; }
+
+  mkdir -p "$d/.agent"
+  printf '| 1 | tests | `true` | 0 | ok | now |\n' >"$d/.agent/evidence.md"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | "$hook" >/dev/null 2>&1 )
+  assert_eq "$?" "0" || { fail "stop hook blocked even with a ledger row"; return 1; }
+
+  printf '%s\n' '{"role":"assistant","content":"Reading the files now."}' >"$transcript"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | "$hook" >/dev/null 2>&1 )
+  assert_eq "$?" "0"
+}
+
 # --- run -------------------------------------------------------------------
 
 run_test "evidence: success row" test_evidence_success_row
@@ -285,6 +434,17 @@ run_test "install: global uses HOME" test_install_global_uses_home
 run_test "uninstall: removes links and block" test_uninstall_removes_links_and_block
 run_test "update: repairs broken symlink" test_update_repairs_broken_symlink
 run_test "structure: files, links, names, size" bash "$ROOT/scripts/tests/check-structure.sh"
+run_test "review: evidence pipe escaped once" test_evidence_pipe_escaped_once
+run_test "review: update falls back when source moved" test_update_falls_back_when_source_moved
+run_test "review: update finds state from subdir" test_update_finds_state_from_subdir
+run_test "review: uninstall keeps user settings hook" test_uninstall_preserves_user_settings_and_hook
+run_test "review: guard parser is not greedy" test_guard_parser_is_not_greedy
+run_test "review: install kit surface" test_install_kit_surface
+run_test "review: existing AGENTS import" test_install_existing_agents_import
+run_test "review: unterminated block safe" test_install_unterminated_block_is_safe
+run_test "review: force replaces conflict" test_install_force_replaces_conflict
+run_test "review: path with spaces" test_install_path_with_spaces
+run_test "review: stop hook requires ledger" test_stop_hook_requires_ledger
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

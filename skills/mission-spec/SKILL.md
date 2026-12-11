@@ -3,6 +3,8 @@ name: mission-spec
 description: Use when work spans sessions, writers, external waits, or high risk. Creates a mission directory with the owner's words verbatim, acceptance criteria, plan, tasks, progress, evidence, review, and retro, so work survives context loss.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # Mission spec
 
 ## When to use

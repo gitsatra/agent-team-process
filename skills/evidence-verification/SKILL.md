@@ -12,6 +12,10 @@ about to write "should", "probably", "I believe", or a number with no source.
 
 ## Workflow
 
+Resolve `scripts/` and other process paths against KIT ROOT (project:
+`.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory that
+contains `AGENTS.md`).
+
 1. Identify the claim. "Tests pass" is a claim; "I fixed the parser" is a claim.
 2. Find or run the command that proves it, through the ledger:
 

@@ -25,8 +25,9 @@ Quality gates come first. A lower token count with a failed gate is not a win.
 - `retired` — did not help, or created new failure modes. Record why; keep the
   card.
 
-A skill enters the library only with a card: source, license, version, trial
-task, result, when not to use.
+A third-party skill enters the library only with a card: source, license,
+version, trial task, result, when not to use. Local skills carry the same
+fields so provenance is never lost.
 
 ## Review cadence
 

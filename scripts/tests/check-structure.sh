@@ -34,6 +34,7 @@ skills/code-review/SKILL.md
 skills/skill-vetting/SKILL.md
 claude/settings.template.json
 claude/hooks/guard-bash.sh
+claude/hooks/require-evidence.sh
 templates/mission/spec.md
 templates/mission/verification.md
 docs/claude-code.md

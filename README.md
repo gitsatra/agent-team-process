@@ -9,7 +9,8 @@ files work in Claude Code CLI, Codex, OpenCode, Gemini CLI, and any agent that
 reads `AGENTS.md` and Agent Skills.
 
 This repo is the source of truth. Install it once; `git pull` updates every
-machine and project that uses it.
+machine and project that uses it. Linux and macOS are supported directly;
+Windows uses WSL or Git Bash.
 
 ## The two problems it solves
 
@@ -65,7 +66,8 @@ replace). Symlinked installs update instantly after the pull.
 - Light work stays in one session with no research detour.
 - Specialist work loads the domain checklist and produces the evidence that
   checklist requires.
-- It cannot claim success without a `.agent/evidence.md` row.
+- Completion claims must be backed by a `.agent/evidence.md` row; a `Stop`
+  hook blocks a `VERIFIED:` claim when no ledger rows exist.
 - It labels unverified statements instead of asserting them.
 - A fresh reviewer tries to falsify the result before you see it.
 - Decisions and pitfalls are written to `.agent/memory/` for the next session.

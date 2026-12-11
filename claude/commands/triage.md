@@ -4,6 +4,8 @@ argument-hint: <task>
 allowed-tools: Read, Grep, Glob
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 Classify the task below using `skills/triage/SKILL.md`. Do not perform the task.
 
 Task: $ARGUMENTS

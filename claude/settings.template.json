@@ -11,7 +11,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/guard-bash.sh"
+            "command": "\"$HOME/.claude/hooks/guard-bash.sh\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/require-evidence.sh\""
           }
         ]
       }

@@ -4,6 +4,8 @@ argument-hint: [spec path or mission slug]
 allowed-tools: Read, Grep, Glob, Bash, Task
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 Dispatch the `reviewer` subagent with a fresh context. Give it:
 
 - The spec: $ARGUMENTS (or the active mission's `spec.md`).

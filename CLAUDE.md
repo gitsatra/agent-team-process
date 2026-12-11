@@ -53,6 +53,7 @@ evidence, not by default.
 
 ## Safety
 
-- The `PreToolUse` hook blocks a short list of destructive commands. It is a
-  guard, not a sandbox.
+- The `PreToolUse` hook blocks a short list of destructive commands. The
+  `Stop` hook blocks a `VERIFIED:` reply when no ledger rows exist. They are
+  guards, not a sandbox.
 - Merge, publish, force-push, and delete remain owner decisions.

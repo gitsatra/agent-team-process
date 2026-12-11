@@ -6,6 +6,13 @@ lives in `process/`, `agents/`, and `skills/` and is loaded only when needed.
 **The two promises:** small work stays cheap, and nothing is called done
 without evidence.
 
+## Paths
+
+Every path in this process is relative to the **kit root**: the directory that
+contains this file. If the entry instructions declare `KIT ROOT`, resolve
+against that instead. An installed project puts the kit at `.agent-team/kit`;
+a global install puts it at `~/.agent-team/kit`.
+
 ## 0. Non-negotiables
 
 1. **Evidence or silence.** No claim about code, tests, data, versions, or

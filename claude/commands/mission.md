@@ -4,6 +4,8 @@ argument-hint: <intent>
 allowed-tools: Read, Write, Glob
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 Create a mission for the intent below. Do not implement it yet.
 
 1. Choose a slug: lowercase, hyphens, ≤ 5 words.

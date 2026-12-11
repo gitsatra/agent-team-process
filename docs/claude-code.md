@@ -27,12 +27,16 @@ Preview first:
 
 | Target | Project install | Global install |
 |---|---|---|
-| process entry | `CLAUDE.md` (imports `AGENTS.md`) | managed block in `~/.claude/CLAUDE.md` |
+| kit | `.agent-team/kit/` (AGENTS, process, registry, agents, skills, templates, scripts) | `~/.agent-team/kit/` |
+| process entry | `CLAUDE.md` imports `AGENTS.md`; `AGENTS.md` declares `KIT ROOT` | managed block in `~/.claude/CLAUDE.md` |
 | subagents | `.claude/agents/*.md` | `~/.claude/agents/*.md` |
 | skills | `.claude/skills/<name>` symlink | `~/.claude/skills/<name>` symlink |
 | commands | `.claude/commands/*.md` | `~/.claude/commands/*.md` |
-| hook | `.claude/hooks/guard-bash.sh` | `~/.claude/hooks/guard-bash.sh` |
+| hooks | `.claude/hooks/{guard-bash,require-evidence}.sh` | `~/.claude/hooks/*.sh` |
 | settings | `settings.json` if absent, else `settings.agent-team.json` | same |
+
+The kit is what makes the evidence scripts and domain checklists reachable
+from an installed project. Resolve process paths against `KIT ROOT`.
 
 The installer never overwrites an existing `settings.json`. If one exists, it
 writes `settings.agent-team.json` next to it; merge the `hooks` block by hand.
@@ -100,15 +104,20 @@ written to trigger on the right work.
 | `/review [spec]` | dispatch the independent reviewer |
 | `/handoff` | write memory and a one-page handoff |
 
-## Hook
+## Hooks
 
 `claude/hooks/guard-bash.sh` is a `PreToolUse` guard. It blocks a short list:
-`rm -rf /` or `~`, force push, hard reset, `git clean -fdx`, `mkfs`, `dd` to a
-device, `DROP/TRUNCATE TABLE`, fork bombs. Exit code 2 blocks the call and
-shows its message.
+recursive delete of root or home (`-rf` or `-fr`), force push, hard reset,
+`git clean -fdx`, `mkfs`, `dd` to a device, `DROP/TRUNCATE TABLE`, world-
+writable root, fork bombs. Exit code 2 blocks the call and shows its message.
 
-It is a guard, not a sandbox. It does not catch everything, and it should not
-be the only protection. Test it:
+`claude/hooks/require-evidence.sh` is a `Stop` hook. If the reply claims
+`VERIFIED:` and no `.agent/evidence.md` rows exist, it blocks stopping and
+tells the agent to run the checks or restate as `UNVERIFIED`. It is the one
+mechanical enforcement of the evidence rule; it is deliberately narrow.
+
+They are guards, not a sandbox. They do not catch everything, and they should
+not be the only protection. Test the guard:
 
 ```bash
 echo '{"tool_input":{"command":"git push --force"}}' | ~/.claude/hooks/guard-bash.sh; echo "exit=$?"

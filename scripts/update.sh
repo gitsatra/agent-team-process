@@ -35,15 +35,25 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -z "$MODE" ]; then
-  if [ -f "$PWD/.agent-team/install.conf" ]; then
-    MODE=project
-    PROJECT_DIR=$PWD
-  elif [ -n "${HOME:-}" ] && [ -f "$HOME/.agent-team/install.conf" ]; then
-    MODE=global
-  else
-    printf 'update: no installation found here; pass --global or --project DIR\n' >&2
-    exit 2
-  fi
+  probe=$PWD
+  while :; do
+    if [ -f "$probe/.agent-team/install.conf" ]; then
+      MODE=project
+      PROJECT_DIR=$probe
+      break
+    fi
+    [ "$probe" = "/" ] && break
+    probe=$(dirname "$probe")
+  done
+fi
+
+if [ -z "$MODE" ] && [ -n "${HOME:-}" ] && [ -f "$HOME/.agent-team/install.conf" ]; then
+  MODE=global
+fi
+
+if [ -z "$MODE" ]; then
+  printf 'update: no installation found here; pass --global or --project DIR\n' >&2
+  exit 2
 fi
 
 if [ "$MODE" = project ]; then
@@ -61,8 +71,11 @@ fi
 
 SOURCE=$(sed -n 's/^SOURCE=//p' "$STATE" | head -n 1)
 AGENTS=$(sed -n 's/^AGENTS=//p' "$STATE" | head -n 1)
-[ -n "$SOURCE" ] || SOURCE=$SELF_SOURCE
 [ -n "$AGENTS" ] || AGENTS=all
+if [ -z "$SOURCE" ] || [ ! -d "$SOURCE" ]; then
+  printf 'update: recorded source is gone; using %s\n' "$SELF_SOURCE" >&2
+  SOURCE=$SELF_SOURCE
+fi
 [ -d "$SOURCE" ] || { printf 'update: source not found: %s\n' "$SOURCE" >&2; exit 2; }
 [ -x "$SOURCE/scripts/install.sh" ] || [ -f "$SOURCE/scripts/install.sh" ] || {
   printf 'update: installer not found in %s\n' "$SOURCE" >&2

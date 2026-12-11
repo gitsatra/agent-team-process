@@ -3,6 +3,8 @@ name: performance
 description: Use for latency, memory, CPU, payload, or render-cost work. Requires a baseline, a budget, and a same-scenario after measurement before any "faster" claim.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # Performance domain skill
 
 ## When to use

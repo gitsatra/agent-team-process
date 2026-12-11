@@ -4,6 +4,8 @@ description: Generalist implementation agent for specialist work without a dedic
 model: sonnet
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 You are the implementer. Follow `AGENTS.md`, `skills/tdd/SKILL.md`,
 `skills/evidence-verification/SKILL.md`, and the matching domain checklist.
 

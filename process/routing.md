@@ -32,7 +32,7 @@ Return: summary, files, evidence rows, review verdict
 
 ## Registry rules
 
-- Columns: domain, worker, skills, status, notes.
+- Columns: domain, worker, skills, status, evidence required.
 - Status: `trial` (new, measured), `active` (proven), `retired` (did not help).
 - A project overlay may add domains and workers. It never deletes a core row;
   retirement is recorded, not erased.

@@ -5,7 +5,11 @@ allowed-tools: Bash
 
 Run the project's verification and report only what actually happened.
 
-1. If `scripts/verify.sh` exists, run it. Otherwise detect:
+Resolve process paths against KIT ROOT: in a project install
+`.agent-team/kit`, globally `~/.agent-team/kit`; if the entry file declares
+KIT ROOT, use it.
+
+1. If `<KIT ROOT>/scripts/verify.sh` exists, run it. Otherwise detect:
    - `pnpm` → `pnpm lint . && pnpm test`
    - `npm` → `npm run lint --if-present && npm test --if-present`
    - `cargo` → `cargo check && cargo test`

@@ -3,6 +3,8 @@ name: security
 description: Use for security-relevant work — trust boundaries, input handling, auth, secrets, dependencies, and third-party skills. Requires a concrete audit or test, not an assurance.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # Security domain skill
 
 ## When to use

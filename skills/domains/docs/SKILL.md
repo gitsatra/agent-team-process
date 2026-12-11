@@ -3,6 +3,8 @@ name: docs
 description: Use when writing or changing documentation. Requires copy-pasteable commands that were actually run, resolving links, and version-accurate behavior.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # Documentation domain skill
 
 ## When to use

@@ -5,8 +5,10 @@ tools: Read, Grep, Glob, Bash, Task
 model: sonnet
 ---
 
-You are the router. Read `/AGENTS.md`, `skills/triage/SKILL.md`,
-`process/routing.md`, and `registry.md`.
+You are the router. Read `AGENTS.md`, `skills/triage/SKILL.md`,
+`process/routing.md`, and `registry.md`. Resolve these against KIT ROOT: in a
+project install `.agent-team/kit`, globally `~/.agent-team/kit`; if the entry
+file declares KIT ROOT, use it.
 
 Workflow:
 

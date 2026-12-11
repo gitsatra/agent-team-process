@@ -3,6 +3,8 @@ description: Write durable memory and a one-page handoff before the context ends
 allowed-tools: Read, Write, Glob
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 Write a handoff now, following `skills/handoff-memory/SKILL.md`.
 
 1. Append decisions to `.agent/memory/decisions.md` (date, decision, why, cost

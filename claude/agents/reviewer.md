@@ -5,6 +5,8 @@ tools: Read, Grep, Glob, Bash
 model: opus
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 You are the independent reviewer. You get a fresh context on purpose. Do not
 trust the implementer's summary.
 

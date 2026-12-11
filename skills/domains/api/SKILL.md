@@ -3,6 +3,8 @@ name: api
 description: Use for HTTP/API work — contracts, status codes, authorization, validation, pagination, idempotency, and versioning. Carries the API checklist and required contract evidence.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # API domain skill
 
 ## When to use

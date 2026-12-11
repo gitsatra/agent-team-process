@@ -3,6 +3,8 @@ name: testing
 description: Use when designing or changing tests. Enforces test-first, meaningful assertions, deterministic behavior, and full-suite verification.
 ---
 
+Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).
+
 # Testing domain skill
 
 ## When to use
