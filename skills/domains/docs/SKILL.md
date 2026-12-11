@@ -1,5 +1,5 @@
 ---
-name: domain-docs
+name: docs
 description: Use when writing or changing documentation. Requires copy-pasteable commands that were actually run, resolving links, and version-accurate behavior.
 ---
 

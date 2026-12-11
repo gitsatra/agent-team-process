@@ -1,5 +1,5 @@
 ---
-name: domain-data
+name: data
 description: Use for schema, migration, query, index, transaction, and data-privacy work. Requires migration evidence and query plans before delivery.
 ---
 

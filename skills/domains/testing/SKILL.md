@@ -1,5 +1,5 @@
 ---
-name: domain-testing
+name: testing
 description: Use when designing or changing tests. Enforces test-first, meaningful assertions, deterministic behavior, and full-suite verification.
 ---
 

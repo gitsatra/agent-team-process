@@ -1,5 +1,5 @@
 ---
-name: domain-performance
+name: performance
 description: Use for latency, memory, CPU, payload, or render-cost work. Requires a baseline, a budget, and a same-scenario after measurement before any "faster" claim.
 ---
 

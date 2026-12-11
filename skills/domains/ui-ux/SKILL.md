@@ -1,5 +1,5 @@
 ---
-name: domain-ui-ux
+name: ui-ux
 description: Use for interface work — layout, states, accessibility, responsiveness, and visual consistency. Carries the UI/UX quality checklist and the evidence required before delivery.
 ---
 

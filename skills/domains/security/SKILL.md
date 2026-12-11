@@ -1,5 +1,5 @@
 ---
-name: domain-security
+name: security
 description: Use for security-relevant work — trust boundaries, input handling, auth, secrets, dependencies, and third-party skills. Requires a concrete audit or test, not an assurance.
 ---
 
