@@ -284,6 +284,7 @@ run_test "install: dry run writes nothing" test_install_dry_run_writes_nothing
 run_test "install: global uses HOME" test_install_global_uses_home
 run_test "uninstall: removes links and block" test_uninstall_removes_links_and_block
 run_test "update: repairs broken symlink" test_update_repairs_broken_symlink
+run_test "structure: files, links, names, size" bash "$ROOT/scripts/tests/check-structure.sh"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1,0 +1,11 @@
+# Superpowers execution scratch (ledgers, briefs, review packages)
+.superpowers/
+
+# Project install state and evidence (per machine / per project)
+.agent/
+.agent-team/
+.agent-team-backup/
+
+# Local logs and OS noise
+*.log
+.DS_Store
