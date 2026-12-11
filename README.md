@@ -1,5 +1,7 @@
 # Agent Team Process
 
+**English** | [فارسی](README.fa.md)
+
 **v2.0.0** — a portable operating system for AI coding agents.
 
 It gives every agent you use one shared process: triage work before spending
@@ -148,4 +150,6 @@ a new methodology. See `docs/provenance.md` for the exact mapping:
 
 ## License
 
-Chosen by the owner. Until then, treat it as private.
+No license has been chosen yet. The repository is public so the process can be
+read and installed, but no reuse rights are granted beyond what GitHub's terms
+allow. A license will be added before this is recommended as a dependency.
