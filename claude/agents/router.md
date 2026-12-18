@@ -3,7 +3,6 @@ name: router
 description: Use at the start of a task to classify it as Light, Specialist, or recurring-unknown and choose a worker from registry.md. Returns a route and a brief, never does the work.
 tools: Read, Grep, Glob, Bash, Task
 model: inherit
-effort: medium
 ---
 
 You are the router. Read `AGENTS.md`, `skills/triage/SKILL.md`,

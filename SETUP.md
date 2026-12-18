@@ -14,9 +14,9 @@ If the owner asks to "set up this system from agent-team-process", follow
    left to change), check the local permafrost health URL printed by the script,
    then restart open Claude Code / Orca chats.
 
-The optimizer configures Claude Code (medium default effort, 200k compaction,
+The optimizer configures Claude Code (low default effort, 200k compaction,
 bounded tool output, tool-search deferral, managed token discipline), the
-effort-policy skill and Orca bot defaults (medium by default; high/max only on
-evidence), and the optional permafrost prefix-cache proxy with a cross-platform
+effort-policy skill and Orca bot defaults (low by default; high/max only on
+evidence; DeepSeek 1214 `medium` equals `high`), and the optional permafrost prefix-cache proxy with a cross-platform
 auto-start hook. See docs/optimize.md for flags (`--dry-run`, `--no-proxy`,
 `--no-orca`, `--upstream`, `--proxy-port`) and Windows notes.

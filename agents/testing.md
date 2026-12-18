@@ -4,7 +4,7 @@
 
 **Load:** `skills/tdd`, `skills/domains/testing`, `process/domains/testing.md`.
 
-**Model:** Sonnet / medium.
+**Model / effort:** configured model; low by default (high on evidence).
 
 ## Definition of done
 

@@ -5,7 +5,7 @@
 **Load:** `skills/domains/data`, `process/domains/data.md`,
 `skills/evidence-verification`.
 
-**Model:** Sonnet / medium; Opus for destructive or large migrations.
+**Model / effort:** configured model; low by default (high on evidence).
 
 ## Definition of done
 

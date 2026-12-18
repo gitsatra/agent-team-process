@@ -17,13 +17,13 @@ Claude Code.
 
 Use the ones installed in `.claude/agents/`:
 
-| Agent | When | Model |
+| Agent | When | Model / effort |
 |---|---|---|
-| `router` | at the start of a non-trivial task | sonnet |
-| `explorer` | more than ~5 sequential lookups | sonnet |
-| `implementer` | specialist work without a domain persona | sonnet |
-| `reviewer` | before any non-trivial delivery | opus |
-| `researcher` | recurring unknown domain, after triage | opus |
+| `router` | at the start of a non-trivial task | inherit / session effort (low) |
+| `explorer` | more than ~5 sequential lookups | inherit / session effort (low) |
+| `implementer` | specialist work without a domain persona | inherit / session effort (low) |
+| `reviewer` | before any non-trivial delivery | inherit / session effort (low; high for risky changes) |
+| `researcher` | recurring unknown domain, after triage | inherit / high |
 
 Rules:
 
@@ -33,11 +33,13 @@ Rules:
 - The reviewer must be a fresh context. Do not reuse the implementer's.
 - A subagent's summary is not evidence; check its ledger rows.
 
-## Model routing
+## Effort routing
 
-Triage and routing on Haiku/Sonnet low; exploration Sonnet low; implementation
-Sonnet medium; review, deep debugging, and research Opus high. Escalate on
-evidence, not by default.
+Default is `low` (DeepSeek V4.1 Flash 1214 budget 50). Use `high` (75) only for
+hard implementation, deep debugging, risky changes, or after a worker failed
+twice; `max` (100) only after high failed twice or the owner asks. On DeepSeek
+1214, `medium`/`xhigh` are aliases for `high` (75) and are not cheaper. Escalate
+on evidence, not by default. Skill: `skills/effort-policy`.
 
 ## Evidence
 

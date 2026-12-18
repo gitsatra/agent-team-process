@@ -4,12 +4,12 @@
 It is idempotent, backs up every file it changes, and works on Linux, macOS and
 Windows. What it applies:
 
-  * Claude Code settings: effortLevel=medium, autoCompactWindow=200000, tool
+  * Claude Code settings: effortLevel=low, autoCompactWindow=200000, tool
     output caps, background-noise switches, ENABLE_TOOL_SEARCH, and (optional)
     routing through the local permafrost cache proxy.
   * Claude Code CLAUDE.md: the managed token-discipline block.
   * Orca bots (when ~/.orca/bots exists): effort-policy skill, a SOUL.md effort
-    policy block, and `bot set --effort medium` when the Orca CLI is found.
+    policy block, and `bot set --effort low` when the Orca CLI is found.
   * Permafrost cache proxy: copies the vendored proxy to ~/.agent-team,
     installs a Linux systemd user unit when available, and registers a
     cross-platform SessionStart hook that starts it if it is ever down.
@@ -48,7 +48,7 @@ TOKEN_BLOCK = f"""{TOKEN_BEGIN}
 - Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
 - Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
 - Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
-- Use subagents only for genuinely independent or parallel work. Default to medium effort; escalate to high, then max, only when the task is hard or has already failed twice.
+- Use subagents only for genuinely independent or parallel work. Default to low effort; escalate to high, then max, only when the task is hard or has already failed twice (medium equals high on DeepSeek 1214).
 - Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction without rereading the codebase.
 - Use /clear or a fresh chat when switching to an unrelated task.
 - Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
@@ -56,11 +56,12 @@ TOKEN_BLOCK = f"""{TOKEN_BEGIN}
 
 SOUL_BLOCK = f"""{SOUL_BEGIN}
 ## Effort policy
-- Default to medium effort for yourself and every worker or subagent. DeepSeek V4.1 Flash 1214 is strong at medium.
-- When starting a worker with `orca orchestration worker-start`, pass the configured model with an explicit effort, for example `--model opencode-go/deepseek-v4.1-flash --effort medium` (use the configured model id from your launch prompt if it differs).
+- Default to low effort for yourself and every worker or subagent. DeepSeek V4.1 Flash 1214 is strong at low.
+- DeepSeek 1214 tiers: low = budget 50, high = 75, max = 100. `medium` (and `xhigh`) map to 75, exactly the same as `high`; never use `medium` as a cheaper middle tier.
+- When starting a worker with `orca orchestration worker-start`, pass the configured model with an explicit effort, for example `--model opencode-go/deepseek-v4.1-flash --effort low` (use the configured model id from your launch prompt if it differs).
 - Use `--effort high` only for multi-file or architectural work, unclear root causes, security/auth/data/destructive changes, critical independent review, or after a worker failed twice.
 - Use `--effort max` only when high already failed twice on the same task or the owner explicitly asks for max.
-- Follow-up small fixes return to medium. Never escalate "to be safe".
+- Follow-up small fixes return to low. Never escalate "to be safe".
 - State the chosen effort and a one-line reason in the worker brief; do not start extra workers just to change effort.
 {SOUL_END}"""
 
@@ -235,7 +236,7 @@ def optimize_claude(home: Path, dry: bool, use_proxy: bool, proxy_host: str, pro
         env["CLAUDE_CODE_SUBAGENT_MODEL"] = env["ANTHROPIC_MODEL"]
 
     settings["autoCompactWindow"] = 200000
-    settings["effortLevel"] = "medium"
+    settings["effortLevel"] = "low"
 
     if use_proxy and upstream:
         old_base = str(env.get("ANTHROPIC_BASE_URL") or "")
@@ -281,7 +282,7 @@ def optimize_claude(home: Path, dry: bool, use_proxy: bool, proxy_host: str, pro
     if new_serialized != original:
         backup(settings_path, home, dry)
         write_json(settings_path, settings, dry)
-        say(f"updated Claude settings: effortLevel=medium, autoCompactWindow=200000"
+        say(f"updated Claude settings: effortLevel=low, autoCompactWindow=200000"
             + (f", proxy=127.0.0.1:{proxy_port}" if use_proxy and upstream else ""))
     else:
         say("Claude settings already optimized")
@@ -348,18 +349,18 @@ def optimize_orca(home: Path, dry: bool) -> None:
             if not dry:
                 soul.write_text(new, encoding="utf-8")
             say(f"updated effort policy in {soul}")
-        # bot default effort = medium
+        # bot default effort = low
         if orca:
             if dry:
-                say(f"would run: {orca} bot set --bot {name} --effort medium --json")
+                say(f"would run: {orca} bot set --bot {name} --effort low --json")
             else:
                 ok = False
                 for candidate in (name, bot_dir.name):
                     try:
-                        r = subprocess.run([orca, "bot", "set", "--bot", str(candidate), "--effort", "medium", "--json"],
+                        r = subprocess.run([orca, "bot", "set", "--bot", str(candidate), "--effort", "low", "--json"],
                                            capture_output=True, text=True, timeout=30)
                         if r.returncode == 0:
-                            say(f"Orca bot {name}: default effort -> medium")
+                            say(f"Orca bot {name}: default effort -> low")
                             ok = True
                             break
                     except Exception as e:

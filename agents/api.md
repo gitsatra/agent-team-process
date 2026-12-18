@@ -6,7 +6,7 @@ versioning.
 **Load:** `skills/domains/api`, `process/domains/api.md`,
 `skills/evidence-verification`.
 
-**Model:** Sonnet / medium.
+**Model / effort:** configured model; low by default (high on evidence).
 
 ## Definition of done
 

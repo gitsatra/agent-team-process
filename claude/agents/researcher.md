@@ -3,7 +3,6 @@ name: researcher
 description: Finds, vets, trials, and registers a skill or worker for a recurring unknown domain. Use only after triage justifies research; stops if the trial fails.
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 model: inherit
-effort: medium
 ---
 
 Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).

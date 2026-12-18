@@ -45,30 +45,35 @@ Anything it would replace is backed up under `.agent-team-backup/<timestamp>/`.
 ## Model and effort routing
 
 Cost is decided by assignment and effort. Use the configured model (for example
-DeepSeek V4.1 Flash 1214 on OpenCode Go) with **medium as the default effort**;
+DeepSeek V4.1 Flash 1214 on OpenCode Go) with **low as the default effort**;
 escalate only on evidence.
+
+What DeepSeek V4.1 Flash 1214 actually understands: `low` = budget 50, `high`
+= 75, `max` = 100. `medium` and `xhigh` are OpenAI-style aliases that map to 75
+— exactly the same as `high`. Do not use `medium` as a cheaper middle tier.
 
 | Work | Effort | Why |
 |---|---|---|
-| Triage / routing | medium | classification is cheap |
-| Exploration / mapping | medium | breadth, not depth |
-| Implementation | medium | the default workhorse |
+| Triage / routing | low | classification is cheap |
+| Exploration / mapping | low | breadth, not depth |
+| Implementation | low | the default workhorse |
 | Hard implementation | high | multi-module, design decisions, or failed once |
-| Independent review | medium | high only for security/data/destructive changes |
+| Independent review | low | high only for security/data/destructive changes |
 | Deep debugging | high | causal reasoning after a first failure |
 | Research / vetting | high | rare, high stakes |
 | Repeated high failure / owner asks | max | rare |
 
-Set `effortLevel: "medium"` in `~/.claude/settings.json` (or run
+Set `effortLevel: "low"` in `~/.claude/settings.json` (or run
 `scripts/optimize.py`). It is the default for sessions that do not pass
 `--effort`, while `--effort high` and `--effort max` still override it for hard
 tasks. Do **not** set `CLAUDE_CODE_EFFORT_LEVEL`: it overrides `--effort` and
 would block per-task escalation.
 
 Use the session model for the outer loop; the shipped subagent definitions use
-`model: inherit` and `effort: medium`, and a task-specific escalation is passed
-on the Agent/worker invocation. The reviewer still gets a fresh context: that
-is what makes review independent, not the effort knob.
+`model: inherit` and no fixed effort, so they inherit the session effort and a
+task-specific escalation is passed on the Agent/worker invocation. The reviewer
+still gets a fresh context: that is what makes review independent, not the
+effort knob.
 
 ## Token tactics
 

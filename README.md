@@ -2,7 +2,7 @@
 
 **English** | [فارسی](README.fa.md)
 
-**v2.1.0** — a portable operating system for AI coding agents.
+**v2.1.1** — a portable operating system for AI coding agents.
 
 It gives every agent you use one shared process: triage work before spending
 tokens, route specialist work to a specialist, demand evidence before anything

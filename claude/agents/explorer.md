@@ -3,7 +3,6 @@ name: explorer
 description: Read-only codebase mapping for tasks that need more than a few sequential lookups. Returns a short map with path:line references, not a report.
 tools: Read, Grep, Glob, Bash
 model: inherit
-effort: medium
 ---
 
 Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).

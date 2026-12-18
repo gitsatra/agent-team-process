@@ -5,7 +5,7 @@
 **Load:** `skills/domains/performance`, `process/domains/performance.md`,
 `skills/evidence-verification`.
 
-**Model:** Opus / high for diagnosis; Sonnet for measurement runs.
+**Model / effort:** configured model; low by default (high on evidence).
 
 ## Definition of done
 

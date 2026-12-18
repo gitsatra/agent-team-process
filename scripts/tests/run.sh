@@ -452,7 +452,7 @@ JSON
   python3 - "$d/.claude/settings.json" <<'PY' || return 1
 import json,sys
 d=json.load(open(sys.argv[1])); e=d["env"]
-assert d["effortLevel"]=="medium", d.get("effortLevel")
+assert d["effortLevel"]=="low", d.get("effortLevel")
 assert d["autoCompactWindow"]==200000, d.get("autoCompactWindow")
 assert e["BASH_MAX_OUTPUT_LENGTH"]=="12000"
 assert e["MAX_MCP_OUTPUT_TOKENS"]=="8000"

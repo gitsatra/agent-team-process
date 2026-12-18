@@ -135,14 +135,18 @@ Details: `skills/skill-vetting/SKILL.md`.
 
 Cost is decided by assignment and effort, not unit price. Use the configured
 model (for example DeepSeek V4.1 Flash 1214 on OpenCode Go) and choose effort
-deliberately: **medium is the default**; escalate to **high** only on evidence;
+deliberately: **low is the default**; escalate to **high** only on evidence;
 **max** is rare.
+
+DeepSeek V4.1 Flash 1214 understands `low` (budget 50), `high` (75) and `max`
+(100). `medium` and `xhigh` are aliases that map to 75 — the same as `high`.
+Never use `medium` as a cheaper middle tier.
 
 | Work | Effort |
 |---|---|
-| Triage, routing, exploration | medium |
-| Implementation, small refactors, follow-ups | medium |
-| Independent review | medium (high only for security/data/destructive changes) |
+| Triage, routing, exploration | low |
+| Implementation, small refactors, follow-ups | low |
+| Independent review | low (high only for security/data/destructive changes) |
 | Hard implementation (multi-module, design decisions) | high |
 | Deep debugging after a first failure | high |
 | Researcher / skill vetting | high |
@@ -150,7 +154,7 @@ deliberately: **medium is the default**; escalate to **high** only on evidence;
 
 When dispatching an Orca worker, pass the effort explicitly with the configured
 model (`orca orchestration worker-start ... --model <configured-model> --effort
-medium|high|max`). Claude Code subagents inherit the session effort; pass the
+low|high|max`). Claude Code subagents inherit the session effort; pass the
 per-invocation `effort` only when escalating. Never escalate "to be safe".
 Skill: `skills/effort-policy`. Details and token tactics: `docs/claude-code.md`.
 One-command setup and cache proxy: `docs/optimize.md`.

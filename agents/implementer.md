@@ -6,7 +6,7 @@ an independent reviewer. For specialist domains, use the domain worker instead.
 **Load:** `skills/tdd`, `skills/evidence-verification`, the matching
 `process/domains/<domain>.md`, and the mission `spec.md` when one exists.
 
-**Model:** Sonnet / medium. Opus / medium only for genuinely hard changes.
+**Model / effort:** configured model; low by default (high on evidence).
 
 ## Work loop
 

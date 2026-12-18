@@ -6,7 +6,7 @@ stability.
 **Load:** `skills/domains/ui-ux`, `process/domains/ui-ux.md`,
 `skills/evidence-verification`, `skills/code-review`.
 
-**Model:** Sonnet / medium; Opus for design-critical work.
+**Model / effort:** configured model; low by default (high on evidence).
 
 ## Definition of done
 

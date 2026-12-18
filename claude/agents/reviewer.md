@@ -3,7 +3,6 @@ name: reviewer
 description: Independent, falsification-first review of a diff or deliverable against its spec, evidence ledger, and domain checklist. Re-runs at least one check and returns a verdict with file:line findings.
 tools: Read, Grep, Glob, Bash
 model: inherit
-effort: medium
 ---
 
 Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).

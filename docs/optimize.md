@@ -23,8 +23,10 @@ py -3 scripts\optimize.py
 ## What it applies
 
 1. **Claude Code settings** (`~/.claude/settings.json`):
-   - `effortLevel: "medium"` (default for sessions that do not pass `--effort`;
-     `--effort high` / `--effort max` still override it per task).
+   - `effortLevel: "low"` (default for sessions that do not pass `--effort`;
+     `--effort high` / `--effort max` still override it per task). DeepSeek
+     1214 tiers are low=50, high=75, max=100; `medium`/`xhigh` map to 75 and
+     equal `high`.
    - `autoCompactWindow: 200000`.
    - Removes conflicting keys: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
      `CLAUDE_CODE_DISABLE_1M_CONTEXT`, `CLAUDE_CODE_EFFORT_LEVEL` (the last one
@@ -38,18 +40,19 @@ py -3 scripts\optimize.py
 2. **Claude Code `CLAUDE.md`**: the managed token-discipline block
    (`<!-- token-discipline:begin --> ... <!-- token-discipline:end -->`):
    short answers, narrow reads, bounded tool output, parallel tool calls,
-   combined final verification, default-medium effort.
+   combined final verification, default-low effort.
 3. **Effort policy skill**: `skills/effort-policy` linked into `~/.claude/skills/`
    and into every Orca bot's `skills/` folder.
 4. **Orca bots** (`~/.orca/bots/*`, when present):
    - appends a managed effort-policy block to each bot's `SOUL.md` (Orca owns
      `AGENTS.md`/`CLAUDE.md`, so the policy lives in `SOUL.md` and the skill);
-   - runs `orca-ide bot set --bot "<name>" --effort medium --json` when the
-     Orca CLI can be found, so the bot itself defaults to medium.
-   - Default medium; `--effort high` only for multi-module/architectural work,
-     unclear root causes, risky (security/auth/data/destructive) changes,
-     critical review, or after a worker failed twice; `--effort max` only if
-     high failed twice or the owner asks.
+   - runs `orca-ide bot set --bot "<name>" --effort low --json` when the
+     Orca CLI can be found, so the bot itself defaults to low.
+   - Default low (DeepSeek 1214 budget 50); `--effort high` (75) only for
+     multi-module/architectural work, unclear root causes, risky
+     (security/auth/data/destructive) changes, critical review, or after a
+     worker failed twice; `--effort max` (100) only if high failed twice or the
+     owner asks. Do not use `medium` as a middle tier: on 1214 it equals `high`.
    - Bots pass `--model <configured-model> --effort <level>` explicitly to
      `orca orchestration worker-start`.
 5. **Permafrost cache proxy** (vendored MIT copy in `claude/permafrost/`,
@@ -106,7 +109,7 @@ When the owner says "set up this machine from `agent-team-process`", do:
    - `python3 scripts/optimize.py --dry-run` reports nothing new to change.
    - `~/.agent-team/permafrost.json` exists and points at the non-local upstream.
    - `curl http://127.0.0.1:<port>/permafrost/health` returns `{"ok": true, ...}`.
-   - `~/.claude/settings.json` has `effortLevel: "medium"`,
+   - `~/.claude/settings.json` has `effortLevel: "low"`,
      `autoCompactWindow: 200000`, `ENABLE_TOOL_SEARCH: "true"`, and the local
      `ANTHROPIC_BASE_URL`.
    - Restart open Claude Code / Orca chats so they read the new settings.

@@ -6,7 +6,7 @@ and skill safety.
 **Load:** `skills/domains/security`, `process/domains/security.md`,
 `skills/skill-vetting`, `skills/evidence-verification`.
 
-**Model:** Opus / high for threat modeling; Sonnet for routine checks.
+**Model / effort:** configured model; low by default (high on evidence).
 
 ## Definition of done
 
