@@ -6,7 +6,11 @@ rumor, even when it is true.
 ## The ledger
 
 `scripts/evidence.sh <label> -- <command...>` runs the command, records it, and
-exits with the command's exit code. Rows are appended to `.agent/evidence.md`:
+exits with the command's exit code. Rows are appended to `.agent/evidence.md`
+and chained into `.agent/evidence.md.chain` (HMAC-SHA256, local key at
+`~/.agent-team/ledger.key`). `python3 scripts/ledger.py verify` checks the chain;
+the Stop hook runs it automatically. A hand-written or edited row fails the
+chain even when the table looks normal.
 
 ```
 | # | label | command | exit | output (200 chars) | time |
@@ -33,19 +37,29 @@ Rules:
 - **E4 — Independent check.** The reviewer re-runs at least the primary check.
   Reading the diff is not a review.
 - **E5 — Data provenance.** Every number names its source and date, or is
-  marked `estimate`. Sample data is labelled as sample. Never fabricate data to
-  fill a table, chart, test, or demo.
+  marked `estimate`. Compute numbers with code, not mentally. Sample data is
+  labelled as sample. Never fabricate data to fill a table, chart, test, or
+  demo.
 - **E6 — Inability ≠ success.** If a check cannot run, state why and mark
   `UNVERIFIED`. "Could not verify" never becomes "verified".
 - **E7 — Failure is reported.** Include failing output. Do not hide it, narrow
   the check, or silently work around it.
 - **E8 — No ghost tests.** Never claim a test, build, lint, benchmark, or
   screenshot exists unless the ledger row or artifact exists.
+- **E9 — Claim → row.** Every `VERIFIED:` line cites an existing exit-0 ledger
+  row as `(row N)`. The Stop hook verifies the chain and the citation; a claim
+  without a row, with a missing row, with a non-zero exit, or on a tampered
+  ledger blocks the reply.
+- **E10 — Repeats for noise, not for certainty.** Deterministic tests run once.
+  Benchmarks, timings, cost comparisons, and flaky tests need at least 3 runs
+  (or 3 designated runs) and report median + range; a single run is one
+  observation, not a general claim. Check the primary source (docs, template,
+  API) before making a causal claim.
 
 ## Required phrasing
 
 ```
-VERIFIED: migration is reversible — `pnpm test migrations` → exit 0
+VERIFIED: migration is reversible — `pnpm test migrations` → exit 0 (row 1)
 FAILED: lint — 3 errors in src/a.ts (row 2)
 UNVERIFIED: cold-start time — could not run the benchmark on this machine
 ```
@@ -67,7 +81,31 @@ should be read-only in intent. It must:
 5. Return a verdict: `PASS`, `PASS WITH NOTES`, or `FAIL`, with `file:line`
    findings. FAIL blocks delivery.
 
+The fresh-context reviewer is worth its cost on missions and risky changes
+(security, data/destructive, multi-module, critical claims). For a Light edit
+the mechanical check plus hash-chained ledger is enough; do not spawn a
+reviewer just to be safe.
+
 A reviewer that only reads the diff and says "looks good" has not reviewed.
+
+## Verification cost policy
+
+Spend verification tokens in this order; stop when the claim is proven.
+
+1. **Local, zero-API checks (always):** run tests/build/lint/typecheck through
+   `scripts/evidence.sh`; compute numbers with a script; read the source for
+   `path:line` citations. Local scripts and hooks cost no model requests.
+2. **In-turn checks (default):** fold the finish checks into one combined
+   command so they take one tool turn, not several. Keep tool output bounded
+   (200-char ledger excerpt, `head`/`tail`/`grep` for logs).
+3. **Fresh reviewer / repeated runs (risk-gated):** only for missions, risky
+   changes, or noisy claims (benchmarks/cost/timing). Do not use an LLM judge
+   on every reply; self-review and multi-agent debate add requests without
+   guaranteeing truth.
+
+Do not repeat deterministic tests three times. Do not spawn a fresh reviewer for
+a Light task. Keep the rules in static files so the cached prompt prefix stays
+stable; rules injected per turn cost tokens on every request.
 
 ## Overrides
 

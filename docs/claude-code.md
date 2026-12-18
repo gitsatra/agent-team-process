@@ -75,6 +75,26 @@ task-specific escalation is passed on the Agent/worker invocation. The reviewer
 still gets a fresh context: that is what makes review independent, not the
 effort knob.
 
+## Verification without token blow-up
+
+Trust comes from local, deterministic evidence before it comes from extra model
+calls.
+
+1. **Always (zero API cost):** `scripts/evidence.sh` runs the real check and
+   hash-chains the row; `scripts/ledger.py verify` and the `Stop` hook run
+   locally. `VERIFIED:` lines must cite `(row N)`.
+2. **Default in-turn:** compute numbers with code, cite `path:line` or a ledger
+   row, and run all finish checks in one combined shell command. One tool turn,
+   not three.
+3. **Risk-gated (costs requests):** a fresh-context reviewer for missions,
+   security/data/destructive or multi-module changes; 3+ runs for benchmarks,
+   timings, and cost comparisons (median + range). Deterministic unit tests run
+   once.
+
+Never add an LLM judge to every reply or repeat deterministic tests "to be
+safe"; those spend requests without guaranteeing truth. Keep new rules in the
+static prompt prefix so the cache stays warm.
+
 ## Token tactics
 
 1. **Progressive disclosure.** `AGENTS.md` is short and points to `process/`.

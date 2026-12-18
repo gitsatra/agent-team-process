@@ -2,7 +2,7 @@
 
 **English** | [فارسی](README.fa.md)
 
-**v2.1.1** — a portable operating system for AI coding agents.
+**v2.1.2** — a portable operating system for AI coding agents.
 
 It gives every agent you use one shared process: triage work before spending
 tokens, route specialist work to a specialist, demand evidence before anything
@@ -89,8 +89,9 @@ replace). Symlinked installs update instantly after the pull.
 - Light work stays in one session with no research detour.
 - Specialist work loads the domain checklist and produces the evidence that
   checklist requires.
-- Completion claims must be backed by a `.agent/evidence.md` row; a `Stop`
-  hook blocks a `VERIFIED:` claim when no ledger rows exist.
+- Completion claims must cite a hash-chained `.agent/evidence.md` row as
+  `(row N)`; a `Stop` hook verifies the chain and blocks `VERIFIED:` claims
+  without a real exit-0 row. Trust setup and cost tiers: [docs/trust.md](docs/trust.md).
 - It labels unverified statements instead of asserting them.
 - A fresh reviewer tries to falsify the result before you see it.
 - Decisions and pitfalls are written to `.agent/memory/` for the next session.
@@ -107,8 +108,8 @@ agents/                router, implementer, reviewer, researcher, specialists
 skills/                Agent Skills format, loaded on demand
 claude/                Claude Code-native subagents, commands, hook, settings
 templates/             mission and memory templates
-scripts/               evidence, verify, install, update, uninstall, tests
-docs/                  Claude Code guide, provenance, design plan
+scripts/               evidence, ledger chain, verify, install, update, tests
+docs/                  Claude Code guide, trust setup, provenance, design plan
 ```
 
 ## Design principles

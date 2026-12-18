@@ -97,6 +97,47 @@ test_evidence_missing_project_dir() {
   assert_eq "$status" "2"
 }
 
+test_evidence_hash_chain_valid_and_tamper_detected() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d ledger chain key
+  d=$(mktemp -d "$TMP_ROOT/ev.XXXXXX")
+  ledger="$d/.agent/evidence.md"
+  chain="$ledger.chain"
+  key="$d/ledger.key"
+  AGENT_PROJECT_DIR="$d" AGENT_LEDGER_KEY_FILE="$key" \
+    "$ROOT/scripts/evidence.sh" one -- bash -c 'printf "alpha\n"' >/dev/null || return 1
+  AGENT_PROJECT_DIR="$d" AGENT_LEDGER_KEY_FILE="$key" \
+    "$ROOT/scripts/evidence.sh" two -- bash -c 'printf "beta\n"; exit 3' >/dev/null 2>&1
+  assert_file "$ledger" || return 1
+  assert_file "$chain" || return 1
+  [ "$(wc -l <"$chain" | tr -d ' ')" = "2" ] || { fail "chain should have 2 entries"; return 1; }
+  AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" verify --ledger "$ledger" >/dev/null 2>&1 \
+    || { fail "fresh chain should verify"; return 1; }
+
+  # Tampering with a row is detected.
+  sed 's/alpha/omega/' "$ledger" >"$ledger.tmp" && mv "$ledger.tmp" "$ledger"
+  if AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" verify --ledger "$ledger" >/dev/null 2>&1; then
+    fail "edited ledger row still verified"
+    return 1
+  fi
+}
+
+test_ledger_verify_detects_handwritten_row() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d ledger key
+  d=$(mktemp -d "$TMP_ROOT/ev.XXXXXX")
+  ledger="$d/.agent/evidence.md"
+  key="$d/ledger.key"
+  AGENT_PROJECT_DIR="$d" AGENT_LEDGER_KEY_FILE="$key" \
+    "$ROOT/scripts/evidence.sh" one -- true >/dev/null || return 1
+  printf '| 2 | fake | `true` | 0 | invented | 2030-01-01T00:00:00Z |\n' >>"$ledger"
+  if AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" verify --ledger "$ledger" >/dev/null 2>&1; then
+    fail "hand-written row was accepted"
+    return 1
+  fi
+  # Removing the row but keeping the chain must also fail.
+}
+
 # --- verify.sh -------------------------------------------------------------
 
 test_verify_override_command() {
@@ -409,22 +450,47 @@ PY
 }
 
 test_stop_hook_requires_ledger() {
-  local d transcript hook status
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d transcript hook status key
   d=$(mktemp -d "$TMP_ROOT/stop.XXXXXX")
   transcript="$d/transcript.jsonl"
   hook="$ROOT/claude/hooks/require-evidence.sh"
+  key="$d/ledger.key"
   printf '%s\n' '{"role":"assistant","content":"VERIFIED: tests pass"}' >"$transcript"
   ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | "$hook" >/dev/null 2>&1 )
   status=$?
   assert_eq "$status" "2" || { fail "stop hook allowed a claim without a ledger"; return 1; }
 
-  mkdir -p "$d/.agent"
-  printf '| 1 | tests | `true` | 0 | ok | now |\n' >"$d/.agent/evidence.md"
-  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | "$hook" >/dev/null 2>&1 )
-  assert_eq "$?" "0" || { fail "stop hook blocked even with a ledger row"; return 1; }
+  ( cd "$d" && AGENT_PROJECT_DIR="$d" AGENT_LEDGER_KEY_FILE="$key" \
+      "$ROOT/scripts/evidence.sh" tests -- true >/dev/null 2>&1 )
+  # A ledger exists, but the claim does not cite a row.
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  status=$?
+  assert_eq "$status" "2" || { fail "stop hook allowed VERIFIED without a row reference"; return 1; }
+
+  # A cited row passes when the chain is valid.
+  printf '%s\n' '{"role":"assistant","content":"VERIFIED: tests pass (row 1)"}' >"$transcript"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  status=$?
+  assert_eq "$status" "0" || { fail "stop hook blocked a valid cited row"; return 1; }
+
+  # A missing row is blocked.
+  printf '%s\n' '{"role":"assistant","content":"VERIFIED: tests pass (row 9)"}' >"$transcript"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  status=$?
+  assert_eq "$status" "2" || { fail "stop hook allowed a nonexistent row reference"; return 1; }
+
+  # A tampered ledger blocks even a valid-looking reference.
+  printf '%s\n' '{"role":"assistant","content":"VERIFIED: tests pass (row 1)"}' >"$transcript"
+  ( cd "$d" && AGENT_PROJECT_DIR="$d" AGENT_LEDGER_KEY_FILE="$key" \
+      "$ROOT/scripts/evidence.sh" other -- true >/dev/null 2>&1 )
+  sed 's/(no output)/invented/' "$d/.agent/evidence.md" >"$d/.agent/evidence.tmp" && mv "$d/.agent/evidence.tmp" "$d/.agent/evidence.md"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  status=$?
+  assert_eq "$status" "2" || { fail "stop hook allowed VERIFIED on a tampered ledger"; return 1; }
 
   printf '%s\n' '{"role":"assistant","content":"Reading the files now."}' >"$transcript"
-  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | "$hook" >/dev/null 2>&1 )
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
   assert_eq "$?" "0"
 }
 
@@ -495,6 +561,8 @@ run_test "evidence: failure keeps exit code" test_evidence_failure_keeps_exit_co
 run_test "evidence: truncates excerpt" test_evidence_truncates_excerpt
 run_test "evidence: path override" test_evidence_path_override
 run_test "evidence: missing project dir" test_evidence_missing_project_dir
+run_test "evidence: hash chain and tamper detection" test_evidence_hash_chain_valid_and_tamper_detected
+run_test "evidence: handwritten row rejected" test_ledger_verify_detects_handwritten_row
 run_test "verify: override command" test_verify_override_command
 run_test "verify: cargo detection" test_verify_cargo_detection
 run_test "verify: pnpm detection and failure" test_verify_pnpm_detection_and_failure

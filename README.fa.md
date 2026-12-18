@@ -89,8 +89,9 @@ py -3 "$env:USERPROFILE\.agent-team-process\scripts\optimize.py"
 - کار Light در همان یک جلسه می‌ماند، بدون گردش پژوهشی.
 - کار تخصصی چک‌لیست حوزه را لود می‌کند و همان مدرکی را که چک‌لیست می‌خواهد
   تولید می‌کند.
-- ادعای اتمام باید سطری در `.agent/evidence.md` داشته باشد؛ یک hook از نوع
-  `Stop` جلوی ادعای `VERIFIED:` را وقتی هیچ سطری در ledger نیست می‌گیرد.
+- ادعای اتمام باید به سطر زنجیره‌هش‌شدهٔ `.agent/evidence.md` با `(row N)`
+  ارجاع دهد؛ hook از نوع `Stop` زنجیره را بررسی می‌کند و جلوی ادعای `VERIFIED:`
+  بدون سطر واقعی با exit 0 را می‌گیرد. جزئیات: [docs/trust.md](docs/trust.md).
 - جمله‌های تأییدنشده را برچسب `UNVERIFIED` می‌زند، نه اینکه به‌عنوان واقعیت
   بیان کند.
 - یک بازبین با context تازه قبل از اینکه نتیجه را ببینی سعی می‌کند آن را رد
@@ -109,7 +110,7 @@ agents/                router، implementer، reviewer، researcher، متخصص
 skills/                در قالب Agent Skills، فقط هنگام نیاز لود می‌شوند
 claude/                subagent، دستور، hook و settings مخصوص Claude Code
 templates/             قالب مأموریت و حافظه
-scripts/               evidence، verify، install، update، uninstall، تست‌ها
+scripts/               evidence، زنجیرهٔ ledger، verify، install، update، تست‌ها
 docs/                  راهنمای Claude Code، منشأ، پلن طراحی
 ```
 

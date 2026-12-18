@@ -89,4 +89,17 @@ printf '| %s | %s | `%s` | %s | %s | %s |\n' \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   >>"$ledger"
 
+# Stamp the row into the tamper-evident chain (local, no network).
+script_dir=$(cd "$(dirname "$0")" && pwd)
+py=${PYTHON:-}
+if [ -z "$py" ]; then
+  py=$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)
+fi
+if [ -n "$py" ] && [ -f "$script_dir/ledger.py" ]; then
+  AGENT_EVIDENCE_FILE="$ledger" "$py" "$script_dir/ledger.py" stamp --ledger "$ledger" >/dev/null || \
+    printf 'evidence: warning: could not stamp ledger hash chain\n' >&2
+else
+  printf 'evidence: warning: python not found; ledger row is not hash-chained\n' >&2
+fi
+
 exit "$status"

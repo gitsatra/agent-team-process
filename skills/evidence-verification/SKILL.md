@@ -24,20 +24,25 @@ contains `AGENTS.md`).
    ```
 
    The script records the command, exit code, and a 200-character excerpt in
-   `.agent/evidence.md`, and exits with the command's code.
+   `.agent/evidence.md`, hash-chains the row in `.agent/evidence.md.chain`
+   (local, zero API cost), and exits with the command's code.
 3. Read the output. Exit 0 is necessary, not sufficient: confirm the test
    count or the assertion you care about.
-4. Write the claim with the evidence:
-   `VERIFIED: <claim> — <command> → exit 0 (<excerpt>)`.
+4. Write the claim with the evidence and ledger row:
+   `VERIFIED: <claim> — <command> → exit 0 (row N)`.
 5. If it did not run, write `UNVERIFIED: <claim> — <why>` and say it in the
    delivery.
 6. If it failed, write `FAILED:` and include the failing output.
 
 ## Required wording
 
-- `VERIFIED: ...`
-- `FAILED: ...`
-- `UNVERIFIED: ... — reason`
+- `VERIFIED: <claim> — <command> → exit 0 (row N)`
+- `FAILED: <claim> — <why> (row N)`
+- `UNVERIFIED: <claim> — reason`
+
+The Stop hook checks the ledger hash chain and that every `VERIFIED:` line cites
+an existing exit-0 row. Hand-editing `.agent/evidence.md` breaks the chain; re-run
+the command through `scripts/evidence.sh`.
 
 Never: "should work", "probably passes", "I believe", "the tests would pass",
 "it looks correct", "definitely faster".
@@ -46,8 +51,12 @@ Never: "should work", "probably passes", "I believe", "the tests would pass",
 
 - [ ] Every code claim has a `path:line` read in this session.
 - [ ] Every done/passing claim has a ledger row.
-- [ ] Every number has a source and date, or is marked `estimate`.
-- [ ] No invented paths, flags, APIs, versions, or benchmarks.
+- [ ] Every number has a source and date, or is marked `estimate`; it was
+      computed with code, not mentally.
+- [ ] No invented paths, flags, APIs, versions, or benchmarks. A benchmark or
+      comparison claim has at least 3 runs (median + range) or is labelled a
+      single observation.
+- [ ] Deterministic checks were not needlessly repeated; noisy checks were.
 - [ ] Inability to verify is stated, not converted into success.
 - [ ] Failures are reported with output.
 

@@ -44,9 +44,13 @@ on evidence, not by default. Skill: `skills/effort-policy`.
 ## Evidence
 
 - Run checks through `scripts/evidence.sh <label> -- <command>` when the project
-  has it; otherwise run the command and quote its output.
+  has it; otherwise run the command and quote its output. It hash-chains the
+  ledger; never hand-edit a ledger row.
 - The final answer must not contain a completion claim without a command and
-  its result behind it.
+  its result behind it. Write `VERIFIED: <claim> — <command> → exit 0 (row N)`
+  citing the real ledger row; the Stop hook checks the chain and citation.
+- Compute numbers with code and cite their source. Benchmarks/comparisons need
+  at least 3 runs (median + range) or say it is one observation.
 - Use `/verify` before claiming done.
 
 ## Commands
@@ -56,6 +60,6 @@ on evidence, not by default. Skill: `skills/effort-policy`.
 ## Safety
 
 - The `PreToolUse` hook blocks a short list of destructive commands. The
-  `Stop` hook blocks a `VERIFIED:` reply when no ledger rows exist. They are
-  guards, not a sandbox.
+  `Stop` hook blocks a `VERIFIED:` reply when the ledger is missing, tampered,
+  or the cited `(row N)` is absent or non-zero. They are guards, not a sandbox.
 - Merge, publish, force-push, and delete remain owner decisions.

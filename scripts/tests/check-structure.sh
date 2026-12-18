@@ -39,7 +39,9 @@ templates/mission/spec.md
 templates/mission/verification.md
 docs/claude-code.md
 docs/provenance.md
+docs/trust.md
 scripts/evidence.sh
+scripts/ledger.py
 scripts/verify.sh
 scripts/install.sh
 scripts/update.sh

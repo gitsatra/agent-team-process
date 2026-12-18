@@ -78,13 +78,17 @@ Personas: `agents/`. Review protocol: `process/verification.md`.
 - **E4 — Independent check.** The reviewer re-runs the primary check; reading
   the diff is not a review.
 - **E5 — Data provenance.** Every number has a source and a date, or is marked
-  `estimate`. No fabricated sample data presented as real.
+  `estimate`; compute numbers with code, not mentally. No fabricated sample
+  data presented as real.
 - **E6 — Inability ≠ success.** If a check cannot run, say why and mark it
   `UNVERIFIED`. Never convert "could not verify" into "verified".
 - **E7 — Failure is reported.** Failing output is included, not hidden or
   worked around silently.
 - **E8 — No ghost tests.** Never claim a test, build, lint, or benchmark ran
-  unless the ledger row exists.
+  unless the ledger row exists. Benchmarks/comparisons need at least 3 runs
+  (median + range) or are a single observation, not a general claim.
+- **E9 — Claim → row.** Every `VERIFIED:` line cites `(row N)` from the
+  hash-chained ledger; the Stop hook blocks claims without a real exit-0 row.
 
 Full protocol, ledger schema, and red flags: `process/verification.md`.
 
