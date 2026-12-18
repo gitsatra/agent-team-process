@@ -428,6 +428,66 @@ test_stop_hook_requires_ledger() {
   assert_eq "$?" "0"
 }
 
+# --- optimize.py -----------------------------------------------------------
+
+test_optimize_applies_claude_tuning_idempotently() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d out
+  d=$(mktemp -d "$TMP_ROOT/opt.XXXXXX")
+  mkdir -p "$d/.claude"
+  cat >"$d/.claude/settings.json" <<'JSON'
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://example.test/anthropic",
+    "ANTHROPIC_MODEL": "opencode-go/deepseek-v4.1-flash",
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "18.5",
+    "CLAUDE_CODE_DISABLE_1M_CONTEXT": "1",
+    "CLAUDE_CODE_EFFORT_LEVEL": "high"
+  },
+  "autoCompactWindow": 1000000
+}
+JSON
+  out=$(python3 "$ROOT/scripts/optimize.py" --home "$d" --no-proxy --no-orca 2>&1)
+  assert_eq "$?" "0" || { printf '    %s\n' "$out"; return 1; }
+  python3 - "$d/.claude/settings.json" <<'PY' || return 1
+import json,sys
+d=json.load(open(sys.argv[1])); e=d["env"]
+assert d["effortLevel"]=="medium", d.get("effortLevel")
+assert d["autoCompactWindow"]==200000, d.get("autoCompactWindow")
+assert e["BASH_MAX_OUTPUT_LENGTH"]=="12000"
+assert e["MAX_MCP_OUTPUT_TOKENS"]=="8000"
+assert e["ENABLE_TOOL_SEARCH"]=="true"
+assert e["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"]=="1"
+assert e["CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES"]=="1"
+assert e["CLAUDE_CODE_SUBAGENT_MODEL"]=="opencode-go/deepseek-v4.1-flash"
+for k in ("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE","CLAUDE_CODE_DISABLE_1M_CONTEXT","CLAUDE_CODE_EFFORT_LEVEL"):
+    assert k not in e, k
+PY
+  assert_contains "token-discipline:begin" "$(cat "$d/.claude/CLAUDE.md")" || return 1
+  assert_file "$d/.claude/settings.json.bak-atp-"* 2>/dev/null || ls "$d/.claude"/settings.json.bak-atp-* >/dev/null 2>&1 || { fail "missing settings backup"; return 1; }
+  [ -e "$d/.claude/skills/effort-policy/SKILL.md" ] || { fail "effort-policy skill not installed"; return 1; }
+  # second run must not change settings and must stay exit 0
+  local before after
+  before=$(cat "$d/.claude/settings.json")
+  out=$(python3 "$ROOT/scripts/optimize.py" --home "$d" --no-proxy --no-orca 2>&1)
+  assert_eq "$?" "0" || return 1
+  after=$(cat "$d/.claude/settings.json")
+  assert_eq "$before" "$after" || { fail "optimizer changed settings on second run"; return 1; }
+  assert_contains "already optimized" "$out" || return 1
+
+  # dry-run in a second fresh home writes nothing
+  local d2
+  d2=$(mktemp -d "$TMP_ROOT/optdry.XXXXXX")
+  mkdir -p "$d2/.claude"
+  cp "$ROOT/claude/settings.template.json" "$d2/.claude/settings.json"
+  local before2
+  before2=$(cat "$d2/.claude/settings.json")
+  out=$(python3 "$ROOT/scripts/optimize.py" --home "$d2" --no-proxy --no-orca --dry-run 2>&1)
+  assert_eq "$?" "0" || return 1
+  assert_contains "dry-run" "$out" || return 1
+  assert_eq "$before2" "$(cat "$d2/.claude/settings.json")" || { fail "dry-run modified settings"; return 1; }
+}
+
 # --- run -------------------------------------------------------------------
 
 run_test "evidence: success row" test_evidence_success_row
@@ -459,6 +519,7 @@ run_test "review: unterminated block safe" test_install_unterminated_block_is_sa
 run_test "review: force replaces conflict" test_install_force_replaces_conflict
 run_test "review: path with spaces" test_install_path_with_spaces
 run_test "review: stop hook requires ledger" test_stop_hook_requires_ledger
+run_test "optimize: claude tuning idempotent" test_optimize_applies_claude_tuning_idempotently
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

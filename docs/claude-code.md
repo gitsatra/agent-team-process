@@ -44,22 +44,31 @@ Anything it would replace is backed up under `.agent-team-backup/<timestamp>/`.
 
 ## Model and effort routing
 
-Cost is decided by assignment. Triage on a cheap model, review on an expensive
-one, implementation in between.
+Cost is decided by assignment and effort. Use the configured model (for example
+DeepSeek V4.1 Flash 1214 on OpenCode Go) with **medium as the default effort**;
+escalate only on evidence.
 
-| Work | Model | Effort | Why |
-|---|---|---|---|
-| Triage / routing | Haiku | low | classification is cheap |
-| Exploration / mapping | Sonnet | low | breadth, not depth |
-| Implementation | Sonnet | medium | the default workhorse |
-| Hard implementation | Opus | medium | only with evidence of difficulty |
-| Independent review | Opus | high | judgment, fresh context |
-| Deep debugging | Opus | high | causal reasoning |
-| Research / vetting | Opus | high | rare, high stakes |
+| Work | Effort | Why |
+|---|---|---|
+| Triage / routing | medium | classification is cheap |
+| Exploration / mapping | medium | breadth, not depth |
+| Implementation | medium | the default workhorse |
+| Hard implementation | high | multi-module, design decisions, or failed once |
+| Independent review | medium | high only for security/data/destructive changes |
+| Deep debugging | high | causal reasoning after a first failure |
+| Research / vetting | high | rare, high stakes |
+| Repeated high failure / owner asks | max | rare |
 
-Use the session model for the outer loop; set `model:` in each subagent file.
-Do not run the reviewer on the implementer's model and context: that is the
-same blind spot twice.
+Set `effortLevel: "medium"` in `~/.claude/settings.json` (or run
+`scripts/optimize.py`). It is the default for sessions that do not pass
+`--effort`, while `--effort high` and `--effort max` still override it for hard
+tasks. Do **not** set `CLAUDE_CODE_EFFORT_LEVEL`: it overrides `--effort` and
+would block per-task escalation.
+
+Use the session model for the outer loop; the shipped subagent definitions use
+`model: inherit` and `effort: medium`, and a task-specific escalation is passed
+on the Agent/worker invocation. The reviewer still gets a fresh context: that
+is what makes review independent, not the effort knob.
 
 ## Token tactics
 
@@ -79,6 +88,24 @@ same blind spot twice.
    read the handoff; do not carry two unrelated missions in one context.
 8. **Disable unused MCP servers.** Every tool schema is paid on every turn.
 9. **The reviewer gets the spec, diff, and ledger — not your narrative.**
+10. **One command at the finish.** Combine the final tests, report generation
+    and verification in one Bash call instead of three ceremonial turns.
+11. **Bounded tool output.** Keep `BASH_MAX_OUTPUT_LENGTH=12000` and
+    `MAX_MCP_OUTPUT_TOKENS=8000`; pipe big logs through `head`/`tail`/`grep`.
+12. **Compact early enough.** `autoCompactWindow=200000` keeps per-turn cache
+    reads small; write the handoff note by about 140k tokens.
+13. **Keep tools deferred.** With a custom `ANTHROPIC_BASE_URL`, set
+    `ENABLE_TOOL_SEARCH=true` so Claude Code does not re-inline every tool
+    schema on every turn.
+14. **Cache proxy for DeepSeek-compatible endpoints.** `scripts/optimize.py`
+    can route Claude Code through the local permafrost proxy (vendored under
+    `claude/permafrost/`) to stabilize tool order, canonicalize JSON, relocate
+    volatile env blocks and coalesce parallel cold requests. It starts through
+    a cross-platform SessionStart hook (and a systemd user unit on Linux when
+    available).
+
+All of the settings above (plus Orca bot effort policy) are applied idempotently
+by `python3 scripts/optimize.py`; see `docs/optimize.md`.
 
 ## Subagents
 

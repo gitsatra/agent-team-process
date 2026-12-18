@@ -2,7 +2,7 @@
 
 **English** | [فارسی](README.fa.md)
 
-**v2.0.0** — a portable operating system for AI coding agents.
+**v2.1.0** — a portable operating system for AI coding agents.
 
 It gives every agent you use one shared process: triage work before spending
 tokens, route specialist work to a specialist, demand evidence before anything
@@ -12,7 +12,8 @@ reads `AGENTS.md` and Agent Skills.
 
 This repo is the source of truth. Install it once; `git pull` updates every
 machine and project that uses it. Linux and macOS are supported directly;
-Windows uses WSL or Git Bash.
+Windows works through WSL/Git Bash for `install.sh`, and the optimizer
+(`scripts/optimize.py`) runs natively on Windows with Python 3.
 
 ## The two problems it solves
 
@@ -51,6 +52,26 @@ Preview without writing:
 ```bash
 ~/.agent-team-process/scripts/install.sh --project . --dry-run
 ```
+
+## Cost and cache optimization
+
+After installing, apply the cost/cache tuning layer (Claude Code settings, the
+effort policy, Orca bot defaults, and the optional local permafrost cache
+proxy):
+
+```bash
+python3 ~/.agent-team-process/scripts/optimize.py
+```
+
+On Windows PowerShell:
+
+```powershell
+py -3 "$env:USERPROFILE\.agent-team-process\scripts\optimize.py"
+```
+
+It is idempotent, backs up every file it edits, and can be previewed with
+`--dry-run` or limited with `--no-proxy` / `--no-orca`. Details and the agent
+setup checklist: [docs/optimize.md](docs/optimize.md).
 
 ## Update
 

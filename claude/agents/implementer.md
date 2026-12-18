@@ -1,7 +1,8 @@
 ---
 name: implementer
 description: Generalist implementation agent for specialist work without a dedicated domain persona. Writes the change test-first, records evidence, and returns a review-ready diff.
-model: sonnet
+model: inherit
+effort: medium
 ---
 
 Resolve process paths against KIT ROOT (project: `.agent-team/kit`; global: `~/.agent-team/kit`; otherwise the directory containing `AGENTS.md`).

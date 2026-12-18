@@ -1,0 +1,119 @@
+# Cost and cache optimization (Claude Code + Orca)
+
+`scripts/optimize.py` is the single, idempotent entry point. It works on Linux,
+macOS and Windows with Python 3 only (no bash required) and backs up every file
+it changes (`*.bak-atp-<timestamp>`).
+
+```bash
+# preview first (writes nothing)
+python3 scripts/optimize.py --dry-run
+
+# apply everything it can detect
+python3 scripts/optimize.py
+```
+
+Windows PowerShell:
+
+```powershell
+py -3 scripts\optimize.py --dry-run
+py -3 scripts\optimize.py
+# or: .\scripts\optimize.ps1
+```
+
+## What it applies
+
+1. **Claude Code settings** (`~/.claude/settings.json`):
+   - `effortLevel: "medium"` (default for sessions that do not pass `--effort`;
+     `--effort high` / `--effort max` still override it per task).
+   - `autoCompactWindow: 200000`.
+   - Removes conflicting keys: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
+     `CLAUDE_CODE_DISABLE_1M_CONTEXT`, `CLAUDE_CODE_EFFORT_LEVEL` (the last one
+     would block per-task escalation).
+   - `env`: `BASH_MAX_OUTPUT_LENGTH=12000`, `MAX_MCP_OUTPUT_TOKENS=8000`,
+     `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`,
+     `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES=1`,
+     `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
+     `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, `ENABLE_TOOL_SEARCH=true`, and
+     `CLAUDE_CODE_SUBAGENT_MODEL` copied from `ANTHROPIC_MODEL` when missing.
+2. **Claude Code `CLAUDE.md`**: the managed token-discipline block
+   (`<!-- token-discipline:begin --> ... <!-- token-discipline:end -->`):
+   short answers, narrow reads, bounded tool output, parallel tool calls,
+   combined final verification, default-medium effort.
+3. **Effort policy skill**: `skills/effort-policy` linked into `~/.claude/skills/`
+   and into every Orca bot's `skills/` folder.
+4. **Orca bots** (`~/.orca/bots/*`, when present):
+   - appends a managed effort-policy block to each bot's `SOUL.md` (Orca owns
+     `AGENTS.md`/`CLAUDE.md`, so the policy lives in `SOUL.md` and the skill);
+   - runs `orca-ide bot set --bot "<name>" --effort medium --json` when the
+     Orca CLI can be found, so the bot itself defaults to medium.
+   - Default medium; `--effort high` only for multi-module/architectural work,
+     unclear root causes, risky (security/auth/data/destructive) changes,
+     critical review, or after a worker failed twice; `--effort max` only if
+     high failed twice or the owner asks.
+   - Bots pass `--model <configured-model> --effort <level>` explicitly to
+     `orca orchestration worker-start`.
+5. **Permafrost cache proxy** (vendored MIT copy in `claude/permafrost/`,
+   upstream in `claude/permafrost/NOTICE.md`):
+   - installs the proxy to `~/.agent-team/permafrost/` and config
+     `~/.agent-team/permafrost.json`;
+   - auto-picks a free port starting at `8787` (skips ports already used by
+     other apps, e.g. a panel);
+   - keeps DeepSeek's prefix cache stable: deterministic tool order, canonical
+     JSON, volatile env relocation, `cache_control` stripping, subagent
+     coalescing;
+   - starts through a `SessionStart` hook
+     (`claude/hooks/ensure-permafrost.py` copied to `~/.agent-team/hooks/`)
+     that is quiet on stdout and works on Windows and POSIX; on Linux it also
+     installs a `systemd --user` unit `atp-permafrost.service` when systemd is
+     available;
+   - sets `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>` while saving the original
+     upstream URL (`https://opencode.ai/inference/anthropic` here) in
+     `permafrost.json` / the systemd unit.
+   - Idle keepalive is **off** by default (`--keepalive-s 0`) because it replays
+     the last request and spends real output tokens; enable it only if idle
+     cache eviction costs more than that.
+
+## Useful flags
+
+| Flag | Effect |
+|---|---|
+| `--dry-run` | print every action, write nothing |
+| `--no-proxy` | leave `ANTHROPIC_BASE_URL` and the proxy alone (restores the non-local upstream if currently routed locally) |
+| `--no-orca` | skip Orca bot SOUL/skill/effort updates |
+| `--no-claude` | skip Claude settings/CLAUDE.md updates |
+| `--no-systemd` | never install a systemd unit; use the cross-platform hook only |
+| `--upstream URL` | explicit non-local Anthropic-compatible upstream for the proxy |
+| `--proxy-port N` | preferred port (a busy port is auto-skipped) |
+| `--home PATH` | target another home directory (tests/staging) |
+
+## Agent checklist for a new machine (including Windows)
+
+When the owner says "set up this machine from `agent-team-process`", do:
+
+1. Clone/pull the repo:
+   - Linux/macOS/Git Bash/WSL: `git clone https://github.com/gitsatra/agent-team-process.git ~/.agent-team-process`
+   - Windows: `git clone https://github.com/gitsatra/agent-team-process.git "$env:USERPROFILE\.agent-team-process"`
+2. Install the process kit:
+   - Linux/macOS/WSL/Git Bash: `~/.agent-team-process/scripts/install.sh --global --agent all`
+   - Native Windows without bash: the optimizer below still applies Claude/Orca
+     settings, effort policy and the proxy; install the kit with Git Bash/WSL
+     (`bash scripts/install.sh --global --agent all`) when available.
+3. Run the optimizer (idempotent):
+   - Linux/macOS: `python3 ~/.agent-team-process/scripts/optimize.py`
+   - Windows: `py -3 "$env:USERPROFILE\.agent-team-process\scripts\optimize.py"`
+   - Or `.\scripts\optimize.ps1` from PowerShell.
+4. Verify:
+   - `python3 scripts/optimize.py --dry-run` reports nothing new to change.
+   - `~/.agent-team/permafrost.json` exists and points at the non-local upstream.
+   - `curl http://127.0.0.1:<port>/permafrost/health` returns `{"ok": true, ...}`.
+   - `~/.claude/settings.json` has `effortLevel: "medium"`,
+     `autoCompactWindow: 200000`, `ENABLE_TOOL_SEARCH: "true"`, and the local
+     `ANTHROPIC_BASE_URL`.
+   - Restart open Claude Code / Orca chats so they read the new settings.
+
+## Reverting the proxy only
+
+Run `python3 scripts/optimize.py --no-proxy` (restores the upstream base URL and
+removes the managed SessionStart hook) and, on Linux, `systemctl --user disable
+--now atp-permafrost.service`. Every settings edit also leaves a timestamped
+`.bak-atp-*` file next to it.

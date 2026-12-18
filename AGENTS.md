@@ -131,21 +131,29 @@ context. Third-party skills are never run before vetting (source, license,
 code read, safety scan, real trial). Only tested skills become `active`.
 Details: `skills/skill-vetting/SKILL.md`.
 
-## 9. Model and effort routing (Claude Code)
+## 9. Effort and model routing
 
-Cost is decided by assignment, not unit price. Start cheap; escalate on
-evidence.
+Cost is decided by assignment and effort, not unit price. Use the configured
+model (for example DeepSeek V4.1 Flash 1214 on OpenCode Go) and choose effort
+deliberately: **medium is the default**; escalate to **high** only on evidence;
+**max** is rare.
 
-| Work | Model / effort |
+| Work | Effort |
 |---|---|
-| Triage, routing | Haiku / low |
-| Exploration, file mapping | Sonnet / low |
-| Implementation | Sonnet / medium (Opus / medium if genuinely hard) |
-| Independent review | Opus / high, fresh context |
-| Deep debugging | Opus / high |
-| Researcher / skill vetting | Opus / high, rare |
+| Triage, routing, exploration | medium |
+| Implementation, small refactors, follow-ups | medium |
+| Independent review | medium (high only for security/data/destructive changes) |
+| Hard implementation (multi-module, design decisions) | high |
+| Deep debugging after a first failure | high |
+| Researcher / skill vetting | high |
+| Repeated failure at high, or owner explicitly asks | max |
 
-Details and token tactics: `docs/claude-code.md`.
+When dispatching an Orca worker, pass the effort explicitly with the configured
+model (`orca orchestration worker-start ... --model <configured-model> --effort
+medium|high|max`). Claude Code subagents inherit the session effort; pass the
+per-invocation `effort` only when escalating. Never escalate "to be safe".
+Skill: `skills/effort-policy`. Details and token tactics: `docs/claude-code.md`.
+One-command setup and cache proxy: `docs/optimize.md`.
 
 ## 10. Metrics and self-improvement
 

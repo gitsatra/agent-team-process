@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+"""Apply the Agent Team Process cost/cache optimizations (cross-platform).
+
+It is idempotent, backs up every file it changes, and works on Linux, macOS and
+Windows. What it applies:
+
+  * Claude Code settings: effortLevel=medium, autoCompactWindow=200000, tool
+    output caps, background-noise switches, ENABLE_TOOL_SEARCH, and (optional)
+    routing through the local permafrost cache proxy.
+  * Claude Code CLAUDE.md: the managed token-discipline block.
+  * Orca bots (when ~/.orca/bots exists): effort-policy skill, a SOUL.md effort
+    policy block, and `bot set --effort medium` when the Orca CLI is found.
+  * Permafrost cache proxy: copies the vendored proxy to ~/.agent-team,
+    installs a Linux systemd user unit when available, and registers a
+    cross-platform SessionStart hook that starts it if it is ever down.
+
+Usage:
+  python3 scripts/optimize.py [--dry-run] [--no-proxy] [--no-orca] [--no-claude]
+                              [--upstream URL] [--proxy-port 8787] [--no-systemd]
+                              [--home PATH]
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+EPOCH = str(int(time.time()))
+
+TOKEN_BEGIN = "<!-- token-discipline:begin -->"
+TOKEN_END = "<!-- token-discipline:end -->"
+SOUL_BEGIN = "<!-- atp-effort-policy:begin -->"
+SOUL_END = "<!-- atp-effort-policy:end -->"
+
+TOKEN_BLOCK = f"""{TOKEN_BEGIN}
+## Token discipline (cost-optimized)
+- Auto-compact window is 200k tokens. Write the compact handoff note by ~140k tokens and finish the step cleanly.
+- Keep answers short: no summary of work, no restating files, logs, or plans unless asked.
+- Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
+- Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
+- Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
+- Use subagents only for genuinely independent or parallel work. Default to medium effort; escalate to high, then max, only when the task is hard or has already failed twice.
+- Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction without rereading the codebase.
+- Use /clear or a fresh chat when switching to an unrelated task.
+- Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
+{TOKEN_END}"""
+
+SOUL_BLOCK = f"""{SOUL_BEGIN}
+## Effort policy
+- Default to medium effort for yourself and every worker or subagent. DeepSeek V4.1 Flash 1214 is strong at medium.
+- When starting a worker with `orca orchestration worker-start`, pass the configured model with an explicit effort, for example `--model opencode-go/deepseek-v4.1-flash --effort medium` (use the configured model id from your launch prompt if it differs).
+- Use `--effort high` only for multi-file or architectural work, unclear root causes, security/auth/data/destructive changes, critical independent review, or after a worker failed twice.
+- Use `--effort max` only when high already failed twice on the same task or the owner explicitly asks for max.
+- Follow-up small fixes return to medium. Never escalate "to be safe".
+- State the chosen effort and a one-line reason in the worker brief; do not start extra workers just to change effort.
+{SOUL_END}"""
+
+
+def say(msg: str) -> None:
+    print(f"optimize: {msg}")
+
+
+def warn(msg: str) -> None:
+    print(f"optimize: warning: {msg}", file=sys.stderr)
+
+
+def backup(path: Path, _root: Path, dry: bool) -> None:
+    if not path.exists() and not path.is_symlink():
+        return
+    # Keep the backup beside the file with a timestamp suffix (simple on all OSes).
+    b = path.with_name(f"{path.name}.bak-atp-{EPOCH}")
+    if dry:
+        say(f"would back up {path} -> {b.name}")
+        return
+    shutil.copy2(path, b, follow_symlinks=False)
+
+
+def replace_managed_block(text: str, begin: str, end: str, block: str) -> str:
+    start = text.find(begin)
+    stop = text.find(end, start + len(begin)) if start != -1 else -1
+    if start != -1 and stop != -1:
+        return text[:start] + block + text[stop + len(end):]
+    if not text:
+        return block + "\n"
+    sep = "" if text.endswith("\n") else "\n"
+    return text + sep + "\n" + block + "\n"
+
+
+def ensure_skill_copy(src: Path, dest: Path, dry: bool) -> None:
+    if not src.exists():
+        return
+    if dest.exists() or dest.is_symlink():
+        if dest.is_symlink():
+            try:
+                if dest.resolve() == src.resolve():
+                    return
+            except Exception:
+                pass
+            if not dry:
+                dest.unlink()
+        elif (dest / "SKILL.md").exists():
+            try:
+                if (dest / "SKILL.md").read_bytes() == (src / "SKILL.md").read_bytes():
+                    return
+            except Exception:
+                pass
+            if not dry:
+                shutil.rmtree(dest)
+        else:
+            if not dry:
+                shutil.rmtree(dest)
+    if dry:
+        say(f"would install skill {src.name} -> {dest}")
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if os.name != "nt":
+            os.symlink(src, dest, target_is_directory=True)
+        else:
+            shutil.copytree(src, dest)
+    except Exception:
+        shutil.copytree(src, dest)
+
+
+def write_json(path: Path, data: dict, dry: bool) -> None:
+    if dry:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp-atp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        os.replace(tmp, path)
+    except Exception:
+        path.write_text(tmp.read_text(encoding="utf-8"), encoding="utf-8")
+        try:
+            tmp.unlink()
+        except Exception:
+            pass
+
+
+def is_local_url(url: str) -> bool:
+    u = (url or "").lower()
+    return "127.0.0.1" in u or "localhost" in u or "[::1]" in u
+
+
+def port_from_url(url: str, default: int = 8787) -> int:
+    try:
+        from urllib.parse import urlsplit
+        p = urlsplit(url).port
+        return int(p) if p else default
+    except Exception:
+        return default
+
+
+def healthy(host: str, port: int, timeout: float = 1.0) -> bool:
+    """True only when a real permafrost proxy answers (not just any HTTP 200)."""
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}/permafrost/health", timeout=timeout) as r:
+            if r.status != 200:
+                return False
+            data = json.loads(r.read().decode("utf-8", "replace"))
+            return isinstance(data, dict) and data.get("ok") is True and "upstream" in data
+    except Exception:
+        return False
+
+
+def port_in_use(host: str, port: int, timeout: float = 0.4) -> bool:
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+def choose_port(host: str, desired: int, existing_cfg: dict) -> int:
+    """Keep the configured port if it's free or already permafrost; else next free."""
+    if healthy(host, desired):
+        return desired
+    if not port_in_use(host, desired):
+        return desired
+    start = int(existing_cfg.get("port") or desired) + 1
+    for p in list(range(start, start + 50)) + list(range(8800, 8850)):
+        if p == desired:
+            continue
+        if not port_in_use(host, p) and not healthy(host, p):
+            return p
+    return desired
+
+
+# ---------------------------------------------------------------------------
+# Claude Code settings and CLAUDE.md
+# ---------------------------------------------------------------------------
+
+def optimize_claude(home: Path, dry: bool, use_proxy: bool, proxy_host: str, proxy_port: int, upstream: str | None) -> bool:
+    claude_dir = home / ".claude"
+    settings_path = claude_dir / "settings.json"
+    if not settings_path.exists():
+        say(f"no Claude settings at {settings_path}; skipping Claude Code config")
+        return False
+    try:
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        if not isinstance(settings, dict):
+            raise ValueError("settings.json is not a JSON object")
+    except Exception as e:
+        warn(f"cannot parse {settings_path}: {e}; not touching it")
+        return False
+    original = json.dumps(settings, ensure_ascii=False, sort_keys=True)
+    env = settings.setdefault("env", {})
+    if not isinstance(env, dict):
+        warn("settings.env is not an object; not touching settings")
+        return False
+
+    for key in ("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "CLAUDE_CODE_DISABLE_1M_CONTEXT", "CLAUDE_CODE_EFFORT_LEVEL"):
+        if key in env:
+            env.pop(key, None)
+            say(f"removed conflicting env {key}")
+    env["BASH_MAX_OUTPUT_LENGTH"] = "12000"
+    env["MAX_MCP_OUTPUT_TOKENS"] = "8000"
+    env["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] = "1"
+    env["CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES"] = "1"
+    env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+    env["CLAUDE_CODE_ATTRIBUTION_HEADER"] = "0"
+    env["ENABLE_TOOL_SEARCH"] = "true"
+    if env.get("ANTHROPIC_MODEL") and "CLAUDE_CODE_SUBAGENT_MODEL" not in env:
+        env["CLAUDE_CODE_SUBAGENT_MODEL"] = env["ANTHROPIC_MODEL"]
+
+    settings["autoCompactWindow"] = 200000
+    settings["effortLevel"] = "medium"
+
+    if use_proxy and upstream:
+        old_base = str(env.get("ANTHROPIC_BASE_URL") or "")
+        if not old_base or is_local_url(old_base) or old_base == upstream:
+            env["ANTHROPIC_BASE_URL"] = f"http://{proxy_host}:{proxy_port}"
+        else:
+            env["ANTHROPIC_BASE_URL"] = f"http://{proxy_host}:{proxy_port}"
+        env["ENABLE_TOOL_SEARCH"] = "true"
+    elif not use_proxy:
+        old_base = str(env.get("ANTHROPIC_BASE_URL") or "")
+        if is_local_url(old_base) and upstream:
+            env["ANTHROPIC_BASE_URL"] = upstream
+
+    # SessionStart hook that keeps the proxy alive (works on Windows too).
+    hooks = settings.setdefault("hooks", {})
+    if isinstance(hooks, dict):
+        starts = hooks.setdefault("SessionStart", [])
+        if not isinstance(starts, list):
+            starts = []
+            hooks["SessionStart"] = starts
+        hook_script = home / ".agent-team" / "hooks" / "ensure-permafrost.py"
+        marker = "ensure-permafrost.py"
+        present = any(marker in json.dumps(g) for g in starts)
+        if use_proxy:
+            cmd = f'"{sys.executable}" "{hook_script}"'
+            if not present:
+                starts.append({"hooks": [{"type": "command", "command": cmd}]})
+                say("added SessionStart proxy-ensure hook")
+            else:
+                # Refresh command path in case Python/repo moved.
+                for g in starts:
+                    if isinstance(g, dict) and marker in json.dumps(g):
+                        for h in g.get("hooks", []):
+                            if isinstance(h, dict) and marker in str(h.get("command", "")):
+                                h["command"] = cmd
+        elif present:
+            # Proxy disabled: drop our hook entries only.
+            hooks["SessionStart"] = [g for g in starts if marker not in json.dumps(g)]
+            if not hooks["SessionStart"]:
+                hooks.pop("SessionStart", None)
+
+    new_serialized = json.dumps(settings, ensure_ascii=False, sort_keys=True)
+    if new_serialized != original:
+        backup(settings_path, home, dry)
+        write_json(settings_path, settings, dry)
+        say(f"updated Claude settings: effortLevel=medium, autoCompactWindow=200000"
+            + (f", proxy=127.0.0.1:{proxy_port}" if use_proxy and upstream else ""))
+    else:
+        say("Claude settings already optimized")
+
+    # CLAUDE.md token-discipline managed block
+    cm = claude_dir / "CLAUDE.md"
+    old = cm.read_text(encoding="utf-8") if cm.exists() else ""
+    new = replace_managed_block(old, TOKEN_BEGIN, TOKEN_END, TOKEN_BLOCK)
+    if new != old:
+        backup(cm, home, dry)
+        if not dry:
+            cm.parent.mkdir(parents=True, exist_ok=True)
+            cm.write_text(new, encoding="utf-8")
+        say(f"updated token discipline in {cm}")
+    else:
+        say("CLAUDE.md token discipline already current")
+
+    # Portability: make the effort-policy skill available to Claude Code.
+    ensure_skill_copy(REPO / "skills" / "effort-policy", claude_dir / "skills" / "effort-policy", dry)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Orca bots
+# ---------------------------------------------------------------------------
+
+def find_orca_cli(home: Path) -> str | None:
+    cand = os.environ.get("ORCA_CLI_COMMAND")
+    if cand and Path(cand).exists():
+        return cand
+    for name in ("orca-ide", "orca-ide.cmd", "orca-ide.exe"):
+        p = shutil.which(name)
+        if p:
+            return p
+    for p in (home / ".local" / "bin" / "orca-ide", home / ".local" / "bin" / "orca-ide.cmd"):
+        if p.exists():
+            return str(p)
+    return None
+
+
+def optimize_orca(home: Path, dry: bool) -> None:
+    bots_dir = home / ".orca" / "bots"
+    if not bots_dir.is_dir():
+        say("no Orca bots directory; skipping bot effort policy")
+        return
+    orca = find_orca_cli(home)
+    for bot_dir in sorted(p for p in bots_dir.iterdir() if p.is_dir()):
+        meta_p = bot_dir / "bot.json"
+        if not meta_p.exists():
+            continue
+        try:
+            meta = json.loads(meta_p.read_text(encoding="utf-8"))
+            name = meta.get("name") or bot_dir.name
+        except Exception:
+            name = bot_dir.name
+        # skill
+        ensure_skill_copy(REPO / "skills" / "effort-policy", bot_dir / "skills" / "effort-policy", dry)
+        # SOUL.md managed block (SOUL.md is the owner-owned prompt section)
+        soul = bot_dir / "SOUL.md"
+        old = soul.read_text(encoding="utf-8") if soul.exists() else ""
+        new = replace_managed_block(old, SOUL_BEGIN, SOUL_END, SOUL_BLOCK)
+        if new != old:
+            backup(soul, home, dry)
+            if not dry:
+                soul.write_text(new, encoding="utf-8")
+            say(f"updated effort policy in {soul}")
+        # bot default effort = medium
+        if orca:
+            if dry:
+                say(f"would run: {orca} bot set --bot {name} --effort medium --json")
+            else:
+                ok = False
+                for candidate in (name, bot_dir.name):
+                    try:
+                        r = subprocess.run([orca, "bot", "set", "--bot", str(candidate), "--effort", "medium", "--json"],
+                                           capture_output=True, text=True, timeout=30)
+                        if r.returncode == 0:
+                            say(f"Orca bot {name}: default effort -> medium")
+                            ok = True
+                            break
+                    except Exception as e:
+                        warn(f"Orca bot set failed for {name}: {e}")
+                        break
+                if not ok:
+                    warn(f"could not set Orca bot {name} effort via CLI; check it manually")
+
+
+# ---------------------------------------------------------------------------
+# Permafrost cache proxy
+# ---------------------------------------------------------------------------
+
+def install_proxy_files(home: Path, dry: bool) -> tuple[Path, Path, Path]:
+    base = home / ".agent-team"
+    proxy_dir = base / "permafrost" / "proxy"
+    hooks_dir = base / "hooks"
+    src_proxy = REPO / "claude" / "permafrost" / "proxy"
+    src_hook = REPO / "claude" / "hooks" / "ensure-permafrost.py"
+    if dry:
+        say(f"would install permafrost proxy -> {proxy_dir}")
+        say(f"would install proxy hook -> {hooks_dir}")
+    else:
+        proxy_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("permafrost_align.py", "permafrost_proxy.py"):
+            shutil.copy2(src_proxy / name, proxy_dir / name)
+        for extra in ("LICENSE", "NOTICE.md"):
+            src = REPO / "claude" / "permafrost" / extra
+            if src.exists():
+                shutil.copy2(src, base / "permafrost" / extra)
+        hooks_dir.mkdir(parents=True, exist_ok=True)
+        hook_dst = hooks_dir / "ensure-permafrost.py"
+        shutil.copy2(src_hook, hook_dst)
+        try:
+            hook_dst.chmod(hook_dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        except Exception:
+            pass
+    return proxy_dir / "permafrost_proxy.py", hooks_dir / "ensure-permafrost.py", base / "permafrost.json"
+
+
+def setup_systemd(home: Path, proxy_py: Path, cfg: dict, dry: bool, no_systemd: bool) -> bool:
+    if no_systemd or not sys.platform.startswith("linux"):
+        return False
+    systemctl = shutil.which("systemctl")
+    if not systemctl or not (Path("/run/systemd/system").exists() or os.environ.get("XDG_RUNTIME_DIR")):
+        return False
+    unit_dir = home / ".config" / "systemd" / "user"
+    unit = unit_dir / "atp-permafrost.service"
+    envs = {
+        "PERMAFROST_HOST": str(cfg["host"]),
+        "PERMAFROST_PORT": str(cfg["port"]),
+        "PERMAFROST_UPSTREAM": str(cfg["upstream"]),
+        "PERMAFROST_MODE": str(cfg.get("mode", "aggressive")),
+        "PERMAFROST_FREEZE_ENV": "1",
+        "PERMAFROST_COALESCE": "1",
+        "PERMAFROST_KEEPALIVE_S": str(cfg.get("keepalive_s", 0) or 0),
+        "PERMAFROST_KEEPALIVE_IDLE_STOP_S": str(cfg.get("idle_stop_s", 7200)),
+    }
+    exe = sys.executable
+    def q(s: str) -> str:
+        return f'"{s}"' if (" " in s or "\t" in s) else s
+    lines = [
+        "[Unit]",
+        "Description=ATP permafrost cache proxy for Claude Code",
+        "After=network.target",
+        "",
+        "[Service]",
+        "Type=simple",
+        f"ExecStart={q(exe)} {q(str(proxy_py))}",
+    ] + [f"Environment={k}={v}" for k, v in envs.items()] + [
+        "Restart=always",
+        "RestartSec=2",
+        "",
+        "[Install]",
+        "WantedBy=default.target",
+        "",
+    ]
+    content = "\n".join(lines)
+    old = unit.read_text(encoding="utf-8") if unit.exists() else None
+    changed = old != content
+    if changed:
+        if dry:
+            say(f"would write systemd unit {unit}")
+        else:
+            unit_dir.mkdir(parents=True, exist_ok=True)
+            unit.write_text(content, encoding="utf-8")
+            say(f"wrote systemd unit {unit}")
+    if dry:
+        say("would daemon-reload, enable and start atp-permafrost.service")
+        return True
+    try:
+        subprocess.run([systemctl, "--user", "daemon-reload"], capture_output=True, timeout=30)
+        if changed:
+            subprocess.run([systemctl, "--user", "enable", "atp-permafrost.service"], capture_output=True, timeout=30)
+            subprocess.run([systemctl, "--user", "restart", "atp-permafrost.service"], capture_output=True, timeout=30)
+        else:
+            r = subprocess.run([systemctl, "--user", "is-active", "--quiet", "atp-permafrost.service"])
+            if r.returncode != 0:
+                subprocess.run([systemctl, "--user", "enable", "--now", "atp-permafrost.service"], capture_output=True, timeout=30)
+        for _ in range(40):
+            if healthy(str(cfg["host"]), int(cfg["port"]), timeout=0.5):
+                say(f"permafrost service healthy at http://{cfg['host']}:{cfg['port']} -> {cfg['upstream']}")
+                return True
+            time.sleep(0.15)
+        warn("atp-permafrost.service did not become healthy; see `systemctl --user status atp-permafrost`")
+        return False
+    except Exception as e:
+        warn(f"systemd setup failed: {e}")
+        return False
+
+
+def ensure_proxy_running(home: Path, hook: Path, dry: bool) -> bool:
+    if dry:
+        say("would start permafrost if not running")
+        return True
+    r = subprocess.run([sys.executable, str(hook), "--verbose"], capture_output=True, text=True, timeout=30)
+    if r.stdout.strip():
+        say(r.stdout.strip().replace("\n", "; "))
+    if r.returncode != 0:
+        if r.stderr.strip():
+            warn(r.stderr.strip())
+        return False
+    return True
+
+
+def optimize_proxy(home: Path, dry: bool, args: argparse.Namespace, settings_base: str | None) -> tuple[bool, str | None, str, int]:
+    proxy_py, hook, cfg_path = install_proxy_files(home, dry)
+    existing: dict = {}
+    if cfg_path.exists():
+        try:
+            existing = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing = {}
+    host = str(existing.get("host", "127.0.0.1"))
+    desired_port = int(args.proxy_port or existing.get("port") or port_from_url(settings_base or "", 8787))
+    upstream = args.upstream
+    if not upstream:
+        if settings_base and not is_local_url(settings_base):
+            upstream = settings_base
+        else:
+            upstream = existing.get("upstream")
+    if not upstream:
+        warn("no non-local ANTHROPIC_BASE_URL / --upstream found; skipping permafrost proxy")
+        return False, None, host, desired_port
+    port = desired_port
+    if not dry and healthy(host, port):
+        # already served by permafrost on the requested/existing port
+        pass
+    elif not dry and port_in_use(host, port):
+        port = choose_port(host, desired_port, existing)
+        say(f"port {desired_port} is busy; using free port {port} for permafrost")
+    cfg = {
+        "host": host,
+        "port": port,
+        "upstream": upstream,
+        "mode": args.proxy_mode,
+        "keepalive_s": args.keepalive_s,
+        "idle_stop_s": args.keepalive_idle_stop,
+        "managed_by": "agent-team-process/scripts/optimize.py",
+    }
+    if dry:
+        say(f"would write proxy config {cfg_path} -> upstream={upstream} port={port}")
+    else:
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        try:
+            cfg_path.chmod(0o600)
+        except Exception:
+            pass
+
+    ok = setup_systemd(home, proxy_py, cfg, dry, args.no_systemd)
+    if not ok and not dry:
+        ok = ensure_proxy_running(home, hook, dry)
+    if ok and not dry:
+        if not healthy(host, port, timeout=2.0):
+            # One more attempt via the hook (e.g. systemd unit started old config)
+            ok = ensure_proxy_running(home, hook, dry)
+    return True, upstream, host, port
+
+
+# ---------------------------------------------------------------------------
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Apply ATP cost/cache optimizations")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-claude", action="store_true")
+    ap.add_argument("--no-orca", action="store_true")
+    ap.add_argument("--no-proxy", action="store_true")
+    ap.add_argument("--no-systemd", action="store_true")
+    ap.add_argument("--upstream", default=None, help="non-local Anthropic-compatible base URL for the proxy")
+    ap.add_argument("--proxy-port", type=int, default=None)
+    ap.add_argument("--proxy-mode", default="aggressive", choices=("off", "safe", "aggressive"))
+    ap.add_argument("--keepalive-s", type=int, default=0, help="idle keepalive interval; 0 = off (recommended)")
+    ap.add_argument("--keepalive-idle-stop", type=int, default=7200)
+    ap.add_argument("--home", default=None, help="home directory (default: current user's home)")
+    args = ap.parse_args(argv)
+
+    home = Path(args.home).expanduser() if args.home else Path.home()
+    dry = args.dry_run
+    say(f"home={home} repo={REPO}" + (" (dry-run)" if dry else ""))
+
+    # Read what Claude currently points at before rewriting settings.
+    settings_base = None
+    settings_path = home / ".claude" / "settings.json"
+    if settings_path.exists():
+        try:
+            settings_base = (json.loads(settings_path.read_text(encoding="utf-8")).get("env") or {}).get("ANTHROPIC_BASE_URL")
+        except Exception:
+            settings_base = None
+    if not settings_base:
+        settings_base = os.environ.get("ANTHROPIC_BASE_URL")
+
+    use_proxy = False
+    upstream = None
+    proxy_host, proxy_port = "127.0.0.1", int(args.proxy_port or 8787)
+    if not args.no_proxy:
+        use_proxy, upstream, proxy_host, proxy_port = optimize_proxy(home, dry, args, settings_base)
+    else:
+        # For --no-proxy, remember the saved upstream so Claude can be restored.
+        cfgp = home / ".agent-team" / "permafrost.json"
+        if cfgp.exists():
+            try:
+                upstream = json.loads(cfgp.read_text(encoding="utf-8")).get("upstream")
+            except Exception:
+                upstream = None
+
+    if not args.no_claude:
+        optimize_claude(home, dry, use_proxy, proxy_host, proxy_port, upstream)
+    if not args.no_orca:
+        optimize_orca(home, dry)
+
+    say("done" + (" (dry-run: nothing written)" if dry else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

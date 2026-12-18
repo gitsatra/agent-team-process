@@ -2,7 +2,7 @@
 
 [English](README.md) | **فارسی**
 
-**نسخهٔ ۲.۰.۰** — یک «سیستم‌عامل» قابل‌حمل برای ایجنت‌های کدنویسی.
+**نسخهٔ ۲.۱.۰** — یک «سیستم‌عامل» قابل‌حمل برای ایجنت‌های کدنویسی.
 
 به همهٔ ایجنت‌هایی که استفاده می‌کنی یک فرایند مشترک می‌دهد: کار را قبل از خرج
 کردن توکن دسته‌بندی کن، کار تخصصی را به متخصص همان حوزه بسپار، قبل از گفتن
@@ -52,6 +52,25 @@ git clone https://github.com/gitsatra/agent-team-process.git ~/.agent-team-proce
 ```bash
 ~/.agent-team-process/scripts/install.sh --project . --dry-run
 ```
+
+## بهینه‌سازی هزینه و کش
+
+بعد از نصب، لایهٔ بهینه‌سازی (تنظیمات Claude Code، سیاست effort، پیش‌فرض بات‌های
+Orca و پروکسی کش permafrost) را اعمال کن:
+
+```bash
+python3 ~/.agent-team-process/scripts/optimize.py
+```
+
+در Windows PowerShell:
+
+```powershell
+py -3 "$env:USERPROFILE\.agent-team-process\scripts\optimize.py"
+```
+
+اجرای دوباره بی‌خطر است، از هر فایلی که تغییر کند بکاپ می‌گیرد و با
+`--dry-run` می‌شود پیش‌نمایش گرفت. جزئیات و چک‌لیست نصب توسط ایجنت:
+[docs/optimize.md](docs/optimize.md).
 
 ## آپدیت
 
