@@ -532,6 +532,7 @@ PY
   assert_contains "token-discipline:begin" "$(cat "$d/.claude/CLAUDE.md")" || return 1
   assert_file "$d/.claude/settings.json.bak-atp-"* 2>/dev/null || ls "$d/.claude"/settings.json.bak-atp-* >/dev/null 2>&1 || { fail "missing settings backup"; return 1; }
   [ -e "$d/.claude/skills/effort-policy/SKILL.md" ] || { fail "effort-policy skill not installed"; return 1; }
+  [ -e "$d/.claude/skills/orca-foreman/SKILL.md" ] || { fail "orca-foreman skill not installed"; return 1; }
   # second run must not change settings and must stay exit 0
   local before after
   before=$(cat "$d/.claude/settings.json")
@@ -552,6 +553,52 @@ PY
   assert_eq "$?" "0" || return 1
   assert_contains "dry-run" "$out" || return 1
   assert_eq "$before2" "$(cat "$d2/.claude/settings.json")" || { fail "dry-run modified settings"; return 1; }
+}
+
+test_optimize_orca_foreman_policy_idempotent() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d bot fake log before after
+  d=$(mktemp -d "$TMP_ROOT/orcaopt.XXXXXX")
+  bot="$d/.orca/bots/demo"
+  mkdir -p "$bot/skills" "$d/bin"
+  printf '{"name":"Demo","agent":"claude"}\n' >"$bot/bot.json"
+  cat >"$bot/SOUL.md" <<'SOULFILE'
+# Demo bot
+Owner custom line stays.
+
+<!-- atp-effort-policy:begin -->
+OLD POLICY
+<!-- atp-effort-policy:end -->
+Footer custom line stays.
+SOULFILE
+  log="$d/orca-cli.log"
+  fake="$d/bin/orca-ide"
+  cat >"$fake" <<'FAKECLI'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_ORCA_LOG"
+printf '{"ok":true}\n'
+FAKECLI
+  chmod +x "$fake"
+  out=$(FAKE_ORCA_LOG="$log" ORCA_CLI_COMMAND="$fake" python3 "$ROOT/scripts/optimize.py" --home "$d" --no-proxy --no-claude 2>&1)
+  assert_eq "$?" "0" || { printf '    %s\n' "$out"; return 1; }
+  assert_contains "Owner custom line stays." "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "Footer custom line stays." "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "## Checklist" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "Never set max yourself" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "orca orchestration send" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "never block on background work" "$(cat "$bot/SOUL.md")" || return 1
+  if grep -q 'OLD POLICY' "$bot/SOUL.md"; then fail "old managed block was not replaced"; return 1; fi
+  [ -e "$bot/skills/effort-policy/SKILL.md" ] || { fail "bot effort-policy skill not installed"; return 1; }
+  [ -e "$bot/skills/orca-foreman/SKILL.md" ] || { fail "bot orca-foreman skill not installed"; return 1; }
+  assert_contains "bot set --bot Demo --effort low --json" "$(cat "$log")" || return 1
+  [ ! -e "$d/.config/systemd/user/atp-optimize.timer" ] || { fail "timer must not be installed for a staging home"; return 1; }
+
+  before=$(cat "$bot/SOUL.md")
+  out=$(FAKE_ORCA_LOG="$log" ORCA_CLI_COMMAND="$fake" python3 "$ROOT/scripts/optimize.py" --home "$d" --no-proxy --no-claude 2>&1)
+  assert_eq "$?" "0" || { printf '    %s\n' "$out"; return 1; }
+  after=$(cat "$bot/SOUL.md")
+  assert_eq "$before" "$after" || { fail "optimizer changed SOUL.md on second run"; return 1; }
+  assert_contains "policy already current" "$out" || return 1
 }
 
 # --- run -------------------------------------------------------------------
@@ -588,6 +635,7 @@ run_test "review: force replaces conflict" test_install_force_replaces_conflict
 run_test "review: path with spaces" test_install_path_with_spaces
 run_test "review: stop hook requires ledger" test_stop_hook_requires_ledger
 run_test "optimize: claude tuning idempotent" test_optimize_applies_claude_tuning_idempotently
+run_test "optimize: orca foreman policy idempotent" test_optimize_orca_foreman_policy_idempotent
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

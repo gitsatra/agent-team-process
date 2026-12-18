@@ -41,20 +41,25 @@ py -3 scripts\optimize.py
    (`<!-- token-discipline:begin --> ... <!-- token-discipline:end -->`):
    short answers, narrow reads, bounded tool output, parallel tool calls,
    combined final verification, default-low effort.
-3. **Effort policy skill**: `skills/effort-policy` linked into `~/.claude/skills/`
-   and into every Orca bot's `skills/` folder.
+3. **Policy skills**: `skills/effort-policy` and `skills/orca-foreman` linked
+   into `~/.claude/skills/` and into every Orca bot's `skills/` folder.
 4. **Orca bots** (`~/.orca/bots/*`, when present):
-   - appends a managed effort-policy block to each bot's `SOUL.md` (Orca owns
-     `AGENTS.md`/`CLAUDE.md`, so the policy lives in `SOUL.md` and the skill);
+   - appends a managed foreman/effort/concurrency block to each bot's
+     `SOUL.md` (Orca owns `AGENTS.md`/`CLAUDE.md`, so the policy lives in
+     `SOUL.md` and the skills; Orca updates do not overwrite `SOUL.md`);
    - runs `orca-ide bot set --bot "<name>" --effort low --json` when the
-     Orca CLI can be found, so the bot itself defaults to low.
-   - Default low (DeepSeek 1214 budget 50); `--effort high` (75) only for
-     multi-module/architectural work, unclear root causes, risky
-     (security/auth/data/destructive) changes, critical review, or after a
-     worker failed once; `--effort max` (100) only if high failed twice or the
-     owner asks. Do not use `medium` as a middle tier: on 1214 it equals `high`.
-   - Bots pass `--model <configured-model> --effort <level>` explicitly to
-     `orca orchestration worker-start`.
+     Orca CLI can be found, so the bot itself defaults to low;
+   - default low (DeepSeek 1214 budget 50); `--effort high` (75) only for very
+     heavy/complex work, risky (security/auth/data/destructive) changes, deep
+     debugging after a low failure, or after a low worker failed once;
+     `--effort max` (100) **only with the owner's explicit approval** — the
+     bot asks first and never sets max on its own. `medium`/`xhigh` equal
+     `high` on 1214, so they are never used as a cheaper middle tier;
+   - bots pass `--model <configured-model> --effort <level>` explicitly to
+     `orca orchestration worker-start --environment local ...`;
+   - bots plan big tasks, save a plan ending in a checklist, send
+     self-contained worker briefs, and act on new owner messages immediately
+     without waiting on running workers. Details: `docs/orca.md`.
 5. **Permafrost cache proxy** (vendored MIT copy in `claude/permafrost/`,
    upstream in `claude/permafrost/NOTICE.md`):
    - installs the proxy to `~/.agent-team/permafrost/` and config
@@ -75,6 +80,12 @@ py -3 scripts\optimize.py
    - Idle keepalive is **off** by default (`--keepalive-s 0`) because it replays
      the last request and spends real output tokens; enable it only if idle
      cache eviction costs more than that.
+6. **Persistence timer (Linux)**: installs `atp-optimize.service` and
+   `atp-optimize.timer` as systemd user units (every 6 hours, `Persistent=true`)
+   to re-apply these idempotent settings after Claude/Orca updates. It is
+   skipped for staging `--home` paths. On Windows/macOS re-run `optimize.py`
+   after major app updates. Disable with `--no-timer` or
+   `systemctl --user disable --now atp-optimize.timer`.
 
 ## Useful flags
 
@@ -85,6 +96,7 @@ py -3 scripts\optimize.py
 | `--no-orca` | skip Orca bot SOUL/skill/effort updates |
 | `--no-claude` | skip Claude settings/CLAUDE.md updates |
 | `--no-systemd` | never install a systemd unit; use the cross-platform hook only |
+| `--no-timer` | do not install the Linux `atp-optimize.timer` re-apply job |
 | `--upstream URL` | explicit non-local Anthropic-compatible upstream for the proxy |
 | `--proxy-port N` | preferred port (a busy port is auto-skipped) |
 | `--home PATH` | target another home directory (tests/staging) |
@@ -106,12 +118,17 @@ When the owner says "set up this machine from `agent-team-process`", do:
    - Windows: `py -3 "$env:USERPROFILE\.agent-team-process\scripts\optimize.py"`
    - Or `.\scripts\optimize.ps1` from PowerShell.
 4. Verify:
-   - `python3 scripts/optimize.py --dry-run` reports nothing new to change.
+   - `python3 scripts/optimize.py --dry-run` reports Claude settings already
+     optimized, bot policies already current, and the timer already installed.
    - `~/.agent-team/permafrost.json` exists and points at the non-local upstream.
    - `curl http://127.0.0.1:<port>/permafrost/health` returns `{"ok": true, ...}`.
    - `~/.claude/settings.json` has `effortLevel: "low"`,
      `autoCompactWindow: 200000`, `ENABLE_TOOL_SEARCH: "true"`, and the local
      `ANTHROPIC_BASE_URL`.
+   - `~/.orca/bots/*/SOUL.md` contains `<!-- atp-effort-policy:begin -->` and
+     both `effort-policy` and `orca-foreman` skills are installed for each bot.
+   - On Linux: `systemctl --user list-timers atp-optimize.timer` shows the
+     re-apply timer; on other OSes re-run the optimizer after app updates.
    - Restart open Claude Code / Orca chats so they read the new settings.
 
 ## Reverting the proxy only

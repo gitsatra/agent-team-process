@@ -37,7 +37,8 @@ Templates live in `templates/mission/`. Copy them, do not edit them in place.
 1. **Spec** — quote the owner. Do not improve the requirement silently. List
    acceptance criteria and what is out of scope.
 2. **Plan** — the decisions an implementer cannot make alone: files,
-   interfaces, order, risks.
+   interfaces, order, risks. Every plan ends with a `## Checklist` of
+   checkable deliverables (see `templates/mission/plan.md`).
 3. **Tasks** — each one independently reviewable and testable.
 4. **Execute** — one task at a time, evidence per task.
 5. **Review** — fresh context; verdict in `review.md`.

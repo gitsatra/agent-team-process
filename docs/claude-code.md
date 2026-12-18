@@ -61,12 +61,13 @@ What DeepSeek V4.1 Flash 1214 actually understands: `low` = budget 50, `high`
 | Independent review | low | high only for security/data/destructive changes |
 | Deep debugging | high | causal reasoning after a first failure |
 | Research / vetting | high | rare, high stakes |
-| High failed twice / owner asks | max | rare |
+| Owner explicitly approves max/ultra | max | never automatic; ask if high fails twice |
 
 Set `effortLevel: "low"` in `~/.claude/settings.json` (or run
 `scripts/optimize.py`). It is the default for sessions that do not pass
 `--effort`, while `--effort high` and `--effort max` still override it for hard
-tasks. Do **not** set `CLAUDE_CODE_EFFORT_LEVEL`: it overrides `--effort` and
+tasks. `max` requires the owner's explicit approval, never an agent's own
+initiative. Do **not** set `CLAUDE_CODE_EFFORT_LEVEL`: it overrides `--effort` and
 would block per-task escalation.
 
 Use the session model for the outer loop; the shipped subagent definitions use
@@ -129,8 +130,9 @@ static prompt prefix so the cache stays warm.
     a cross-platform SessionStart hook (and a systemd user unit on Linux when
     available).
 
-All of the settings above (plus Orca bot effort policy) are applied idempotently
-by `python3 scripts/optimize.py`; see `docs/optimize.md`.
+All of the settings above plus the Orca bot foreman/effort policy are applied
+idempotently by `python3 scripts/optimize.py`; see `docs/optimize.md` and
+`docs/orca.md`.
 
 ## Subagents
 

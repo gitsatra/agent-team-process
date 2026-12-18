@@ -2,7 +2,7 @@
 
 **English** | [فارسی](README.fa.md)
 
-**v2.1.2** — a portable operating system for AI coding agents.
+**v2.2.0** — a portable operating system for AI coding agents.
 
 It gives every agent you use one shared process: triage work before spending
 tokens, route specialist work to a specialist, demand evidence before anything
@@ -70,8 +70,11 @@ py -3 "$env:USERPROFILE\.agent-team-process\scripts\optimize.py"
 ```
 
 It is idempotent, backs up every file it edits, and can be previewed with
-`--dry-run` or limited with `--no-proxy` / `--no-orca`. Details and the agent
-setup checklist: [docs/optimize.md](docs/optimize.md).
+`--dry-run` or limited with `--no-proxy` / `--no-orca`. It also configures
+Orca bots as low-cost foremen: plan with a checklist, self-contained worker
+briefs, low effort by default, high only for heavy/risky work, and max only
+with your explicit approval. Details: [docs/optimize.md](docs/optimize.md) and
+[docs/orca.md](docs/orca.md).
 
 ## Update
 
@@ -109,7 +112,7 @@ skills/                Agent Skills format, loaded on demand
 claude/                Claude Code-native subagents, commands, hook, settings
 templates/             mission and memory templates
 scripts/               evidence, ledger chain, verify, install, update, tests
-docs/                  Claude Code guide, trust setup, provenance, design plan
+docs/                  Claude Code guide, Orca foreman guide, trust, provenance
 ```
 
 ## Design principles

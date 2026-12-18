@@ -37,8 +37,8 @@ Rules:
 
 Default is `low` (DeepSeek V4.1 Flash 1214 budget 50). Use `high` (75) only for
 hard implementation, deep debugging, risky changes, or after a low-effort
-attempt failed or was incomplete; `max` (100) only after high failed twice or
-the owner asks. On DeepSeek
+attempt failed or was incomplete; `max` (100) only with the owner's explicit
+approval — never self-set max. On DeepSeek
 1214, `medium`/`xhigh` are aliases for `high` (75) and are not cheaper. Escalate
 on evidence, not by default. Skill: `skills/effort-policy`.
 

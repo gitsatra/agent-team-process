@@ -63,6 +63,9 @@ domains. Details: `process/routing.md`.
   passing trial on a real task.
 - **Reviewer** — independent, read-only intent, fresh context. Re-runs at least
   one check. Nothing ships on FAIL unless the owner overrides in writing.
+- **Orca bot (foreman)** — plans big work, sends self-contained worker briefs,
+  checks the plan checklist, handles new owner messages without waiting on
+  running workers. Skill: `skills/orca-foreman`; guide: `docs/orca.md`.
 
 Personas: `agents/`. Review protocol: `process/verification.md`.
 
@@ -139,8 +142,8 @@ Details: `skills/skill-vetting/SKILL.md`.
 
 Cost is decided by assignment and effort, not unit price. Use the configured
 model (for example DeepSeek V4.1 Flash 1214 on OpenCode Go) and choose effort
-deliberately: **low is the default**; escalate to **high** only on evidence;
-**max** is rare.
+deliberately: **low is the default**; escalate to **high** for very heavy or
+risky work or on evidence; **max** only with the owner's explicit approval.
 
 DeepSeek V4.1 Flash 1214 understands `low` (budget 50), `high` (75) and `max`
 (100). `medium` and `xhigh` are aliases that map to 75 — the same as `high`.
@@ -154,14 +157,17 @@ Never use `medium` as a cheaper middle tier.
 | Hard implementation (multi-module, design decisions) | high |
 | Deep debugging after a first failure | high |
 | Researcher / skill vetting | high |
-| Repeated failure at high, or owner explicitly asks | max |
+| Owner explicitly approves max/ultra (never automatic) | max |
 
 When dispatching an Orca worker, pass the effort explicitly with the configured
-model (`orca orchestration worker-start ... --model <configured-model> --effort
-low|high|max`). Claude Code subagents inherit the session effort; pass the
+model (`orca orchestration worker-start --environment local ... --model
+<configured-model> --effort low|high --spec-file <spec>`). If high fails twice,
+ask the owner before max; never set max yourself. A low failure earns one
+retry at high. Claude Code subagents inherit the session effort; pass the
 per-invocation `effort` only when escalating. Never escalate "to be safe".
-Skill: `skills/effort-policy`. Details and token tactics: `docs/claude-code.md`.
-One-command setup and cache proxy: `docs/optimize.md`.
+Skills: `skills/effort-policy`, `skills/orca-foreman`. Details:
+`docs/claude-code.md`, `docs/orca.md`. Setup and cache proxy:
+`docs/optimize.md`.
 
 ## 10. Metrics and self-improvement
 
@@ -188,4 +194,5 @@ ambiguous. Silence is not approval.
 - Roles — `agents/`
 - Skills — `skills/`
 - Claude Code wiring — `docs/claude-code.md`
+- Orca bot foreman and workers — `docs/orca.md`
 - What came from where — `docs/provenance.md`

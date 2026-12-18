@@ -8,21 +8,26 @@ Windows. What it applies:
     output caps, background-noise switches, ENABLE_TOOL_SEARCH, and (optional)
     routing through the local permafrost cache proxy.
   * Claude Code CLAUDE.md: the managed token-discipline block.
-  * Orca bots (when ~/.orca/bots exists): effort-policy skill, a SOUL.md effort
-    policy block, and `bot set --effort low` when the Orca CLI is found.
+  * Claude Code skills: effort-policy and orca-foreman linked into ~/.claude.
+  * Orca bots (when ~/.orca/bots exists): effort-policy and orca-foreman
+    skills, a managed foreman/effort/concurrency block in SOUL.md (owner-owned,
+    so Orca updates do not overwrite it), and `bot set --effort low` when the
+    Orca CLI is found.
   * Permafrost cache proxy: copies the vendored proxy to ~/.agent-team,
     installs a Linux systemd user unit when available, and registers a
     cross-platform SessionStart hook that starts it if it is ever down.
+  * Persistence: a Linux systemd user timer (atp-optimize.timer) re-applies
+    the idempotent settings after app updates. Other platforms: re-run this
+    script after a major Claude/Orca update.
 
 Usage:
   python3 scripts/optimize.py [--dry-run] [--no-proxy] [--no-orca] [--no-claude]
                               [--upstream URL] [--proxy-port 8787] [--no-systemd]
-                              [--home PATH]
+                              [--no-timer] [--home PATH]
 """
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import os
 import shutil
@@ -48,6 +53,22 @@ TOKEN_BLOCK = f"""{TOKEN_BEGIN}
 - Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
 - Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
 - Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
+- Subagents: genuinely independent/parallel or fresh risk review only. Default low effort; escalate to high for hard tasks or after a low attempt failed once; never set max without the owner's explicit approval (medium equals high on DeepSeek 1214).
+- Keep durable notes (goal, state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction without rereading the codebase.
+- Use /clear or a fresh chat when switching to an unrelated task.
+- Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
+{TOKEN_END}"""
+
+SOUL_BEGIN = "<!-- atp-effort-policy:begin -->"
+SOUL_END = "<!-- atp-effort-policy:end -->"
+
+TOKEN_BLOCK = f"""{TOKEN_BEGIN}
+## Token discipline (cost-optimized)
+- Auto-compact window is 200k tokens. Write the compact handoff note by ~140k tokens and finish the step cleanly.
+- Keep answers short: no summary of work, no restating files, logs, or plans unless asked.
+- Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
+- Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
+- Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
 - Use subagents only for genuinely independent or parallel work. Default to low effort; escalate to high for hard tasks or after a low attempt failed once, then max only if high failed twice (medium equals high on DeepSeek 1214).
 - Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction without rereading the codebase.
 - Use /clear or a fresh chat when switching to an unrelated task.
@@ -55,15 +76,34 @@ TOKEN_BLOCK = f"""{TOKEN_BEGIN}
 {TOKEN_END}"""
 
 SOUL_BLOCK = f"""{SOUL_BEGIN}
-## Effort policy
-- Default to low effort for yourself and every worker or subagent. DeepSeek V4.1 Flash 1214 is strong at low.
-- DeepSeek 1214 tiers: low = budget 50, high = 75, max = 100. `medium` (and `xhigh`) map to 75, exactly the same as `high`; never use `medium` as a cheaper middle tier.
-- When starting a worker with `orca orchestration worker-start`, pass the configured model with an explicit effort, for example `--model opencode-go/deepseek-v4.1-flash --effort low` (use the configured model id from your launch prompt if it differs).
-- Use `--effort high` only for multi-file or architectural work, unclear root causes, security/auth/data/destructive changes, critical independent review, or after a low-effort attempt failed or was incomplete.
-- Use `--effort max` only when high already failed twice on the same task or the owner explicitly asks for max.
-- Follow-up small fixes return to low. Never escalate "to be safe".
-- State the chosen effort and a one-line reason in the worker brief; do not start extra workers just to change effort.
+## ATP foreman, cost and effort policy
+You are the foreman: plan large work, split it among workers, check the plan checklist, and report back. Small questions/edits you do directly with no worker.
+
+### Effort (DeepSeek V4.1 Flash 1214)
+- Default low for yourself and every worker. Tiers: low = budget 50, high = 75, max = 100. Never use medium or xhigh as a middle tier: they equal high (75).
+- Start workers with the configured model and an explicit effort: `orca orchestration worker-start --environment local --worktree <selector> --agent claude --model <configured-model> --effort low --spec-file <spec> --json`.
+- Use high only for very heavy/complex work (multi-module, design/architecture), risky changes (security/auth/data/destructive/migrations), deep debugging after a failed low attempt, or when a low worker failed or was incomplete — then re-run once at high.
+- Never set max yourself. Use max only when the owner explicitly asks/approves it for this task; if high fails twice, ask the owner before using max. Follow-ups go back to low.
+- Do not start extra workers or reviewers just to get a different effort level. State effort and a one-line reason in the worker brief.
+
+### Planning and checklist
+- For substantial work, write a plan first at `.agent/plans/<slug>.md`: quote the owner's request verbatim, list details/constraints, work packages, risks, and END with `## Checklist` containing `- [ ]` items, each with the evidence that proves it. Keep the plan updated.
+- Worker briefs are self-contained: goal, relevant owner words verbatim, target/workspace, constraints, done-criteria, effort + reason, and required evidence. Workers do not see this chat.
+- Start independent workers in parallel from one shell command (up to about 4), each with its own spec file; then end your turn.
+- When workers report, verify each checklist item against their evidence; re-run checks only for a gap or contradiction. Report outcome, evidence, checked boxes, blockers and anything UNVERIFIED. Load skill `orca-foreman` for the full protocol.
+
+### New owner messages while work is running
+- Every incoming message is a new turn: act immediately. Never say you will wait for a worker to finish and never block on background work.
+- Related addition/change: send it to the relevant worker with `orca orchestration send --to dispatch:<id> --subject '<topic>' --body '<message>'` (add `--interrupt` only if the owner wants its current turn stopped) and update the plan.
+- Unrelated new task: create/update its plan and start a new worker in its own workspace right away; leave existing workers running. Then end your turn.
+- Status question: answer from existing state once; never poll, sleep, run watch loops, or read worker terminals. Orca wakes you on reports and questions.
+
+### Cost
+- Keep replies short, delegate once with a complete brief, and don't duplicate a worker's job. Skills: `effort-policy`, `orca-foreman`.
 {SOUL_END}"""
+
+CLAUDE_SKILLS = ("effort-policy", "orca-foreman")
+BOT_SKILLS = ("effort-policy", "orca-foreman")
 
 
 def say(msg: str) -> None:
@@ -94,6 +134,17 @@ def replace_managed_block(text: str, begin: str, end: str, block: str) -> str:
         return block + "\n"
     sep = "" if text.endswith("\n") else "\n"
     return text + sep + "\n" + block + "\n"
+
+
+def update_managed_file(path: Path, old: str, new: str, home: Path, dry: bool, changed_msg: str, same_msg: str) -> None:
+    if new == old:
+        say(same_msg)
+        return
+    backup(path, home, dry)
+    if not dry:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(new, encoding="utf-8")
+    say(changed_msg)
 
 
 def ensure_skill_copy(src: Path, dest: Path, dry: bool) -> None:
@@ -239,11 +290,7 @@ def optimize_claude(home: Path, dry: bool, use_proxy: bool, proxy_host: str, pro
     settings["effortLevel"] = "low"
 
     if use_proxy and upstream:
-        old_base = str(env.get("ANTHROPIC_BASE_URL") or "")
-        if not old_base or is_local_url(old_base) or old_base == upstream:
-            env["ANTHROPIC_BASE_URL"] = f"http://{proxy_host}:{proxy_port}"
-        else:
-            env["ANTHROPIC_BASE_URL"] = f"http://{proxy_host}:{proxy_port}"
+        env["ANTHROPIC_BASE_URL"] = f"http://{proxy_host}:{proxy_port}"
         env["ENABLE_TOOL_SEARCH"] = "true"
     elif not use_proxy:
         old_base = str(env.get("ANTHROPIC_BASE_URL") or "")
@@ -291,17 +338,15 @@ def optimize_claude(home: Path, dry: bool, use_proxy: bool, proxy_host: str, pro
     cm = claude_dir / "CLAUDE.md"
     old = cm.read_text(encoding="utf-8") if cm.exists() else ""
     new = replace_managed_block(old, TOKEN_BEGIN, TOKEN_END, TOKEN_BLOCK)
-    if new != old:
-        backup(cm, home, dry)
-        if not dry:
-            cm.parent.mkdir(parents=True, exist_ok=True)
-            cm.write_text(new, encoding="utf-8")
-        say(f"updated token discipline in {cm}")
-    else:
-        say("CLAUDE.md token discipline already current")
+    update_managed_file(
+        cm, old, new, home, dry,
+        changed_msg=f"updated token discipline in {cm}",
+        same_msg="CLAUDE.md token discipline already current",
+    )
 
-    # Portability: make the effort-policy skill available to Claude Code.
-    ensure_skill_copy(REPO / "skills" / "effort-policy", claude_dir / "skills" / "effort-policy", dry)
+    # Portability: make the policy skills available to Claude Code.
+    for skill in CLAUDE_SKILLS:
+        ensure_skill_copy(REPO / "skills" / skill, claude_dir / "skills" / skill, dry)
     return True
 
 
@@ -338,17 +383,18 @@ def optimize_orca(home: Path, dry: bool) -> None:
             name = meta.get("name") or bot_dir.name
         except Exception:
             name = bot_dir.name
-        # skill
-        ensure_skill_copy(REPO / "skills" / "effort-policy", bot_dir / "skills" / "effort-policy", dry)
+        # skills: both policy skills live outside Orca-managed files
+        for skill in BOT_SKILLS:
+            ensure_skill_copy(REPO / "skills" / skill, bot_dir / "skills" / skill, dry)
         # SOUL.md managed block (SOUL.md is the owner-owned prompt section)
         soul = bot_dir / "SOUL.md"
         old = soul.read_text(encoding="utf-8") if soul.exists() else ""
         new = replace_managed_block(old, SOUL_BEGIN, SOUL_END, SOUL_BLOCK)
-        if new != old:
-            backup(soul, home, dry)
-            if not dry:
-                soul.write_text(new, encoding="utf-8")
-            say(f"updated effort policy in {soul}")
+        update_managed_file(
+            soul, old, new, home, dry,
+            changed_msg=f"updated foreman/effort policy in {soul}",
+            same_msg=f"Orca bot {name}: policy already current",
+        )
         # bot default effort = low
         if orca:
             if dry:
@@ -486,6 +532,77 @@ def ensure_proxy_running(home: Path, hook: Path, dry: bool) -> bool:
     return True
 
 
+def setup_optimize_timer(home: Path, dry: bool, no_timer: bool) -> None:
+    """Install a Linux systemd user timer that re-applies this script."""
+    real_home = Path.home().resolve()
+    if no_timer:
+        return
+    if home.expanduser().resolve() != real_home:
+        return  # staging/tests must not schedule anything on the real host
+    if not sys.platform.startswith("linux"):
+        return
+    systemctl = shutil.which("systemctl")
+    if not systemctl or not (Path("/run/systemd/system").exists() or os.environ.get("XDG_RUNTIME_DIR")):
+        return
+    unit_dir = home / ".config" / "systemd" / "user"
+    service = unit_dir / "atp-optimize.service"
+    timer = unit_dir / "atp-optimize.timer"
+    script = Path(__file__).resolve()
+    def q(s: str) -> str:
+        return f'"{s}"' if (" " in s or "\t" in s) else s
+    service_text = "\n".join([
+        "[Unit]",
+        "Description=Re-apply ATP Claude and Orca optimizations",
+        "",
+        "[Service]",
+        "Type=oneshot",
+        f"ExecStart={q(sys.executable)} {q(str(script))}",
+        "",
+    ])
+    timer_text = "\n".join([
+        "[Unit]",
+        "Description=Periodically re-apply ATP optimizations after app updates",
+        "",
+        "[Timer]",
+        "OnBootSec=2min",
+        "OnUnitActiveSec=6h",
+        "Persistent=true",
+        "",
+        "[Install]",
+        "WantedBy=timers.target",
+        "",
+    ])
+    current = (
+        service.exists() and timer.exists()
+        and service.read_text(encoding="utf-8") == service_text
+        and timer.read_text(encoding="utf-8") == timer_text
+    )
+    if dry:
+        if current:
+            say("systemd user timer atp-optimize.timer already installed")
+        else:
+            say("would install systemd user timer atp-optimize.timer (every 6h)")
+        return
+    changed = False
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    if not current:
+        for path, text in ((service, service_text), (timer, timer_text)):
+            old = path.read_text(encoding="utf-8") if path.exists() else None
+            if old != text:
+                path.write_text(text, encoding="utf-8")
+                changed = True
+    try:
+        subprocess.run([systemctl, "--user", "daemon-reload"], capture_output=True, timeout=30)
+        r = subprocess.run([systemctl, "--user", "is-active", "--quiet", "atp-optimize.timer"])
+        if changed or r.returncode != 0:
+            subprocess.run([systemctl, "--user", "enable", "--now", "atp-optimize.timer"], capture_output=True, timeout=30)
+            say("installed systemd user timer atp-optimize.timer (every 6h)")
+        else:
+            say("systemd user timer atp-optimize.timer already installed")
+    except Exception as e:
+        warn(f"optimize timer setup failed: {e}")
+
+
 def optimize_proxy(home: Path, dry: bool, args: argparse.Namespace, settings_base: str | None) -> tuple[bool, str | None, str, int]:
     proxy_py, hook, cfg_path = install_proxy_files(home, dry)
     existing: dict = {}
@@ -550,6 +667,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-orca", action="store_true")
     ap.add_argument("--no-proxy", action="store_true")
     ap.add_argument("--no-systemd", action="store_true")
+    ap.add_argument("--no-timer", action="store_true", help="do not install the Linux systemd re-apply timer")
     ap.add_argument("--upstream", default=None, help="non-local Anthropic-compatible base URL for the proxy")
     ap.add_argument("--proxy-port", type=int, default=None)
     ap.add_argument("--proxy-mode", default="aggressive", choices=("off", "safe", "aggressive"))
@@ -591,6 +709,7 @@ def main(argv: list[str] | None = None) -> int:
         optimize_claude(home, dry, use_proxy, proxy_host, proxy_port, upstream)
     if not args.no_orca:
         optimize_orca(home, dry)
+    setup_optimize_timer(home, dry, args.no_timer)
 
     say("done" + (" (dry-run: nothing written)" if dry else ""))
     return 0

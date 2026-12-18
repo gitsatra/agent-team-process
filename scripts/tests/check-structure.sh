@@ -30,6 +30,8 @@ agents/researcher.md
 agents/implementer.md
 skills/triage/SKILL.md
 skills/evidence-verification/SKILL.md
+skills/effort-policy/SKILL.md
+skills/orca-foreman/SKILL.md
 skills/code-review/SKILL.md
 skills/skill-vetting/SKILL.md
 claude/settings.template.json
@@ -37,7 +39,10 @@ claude/hooks/guard-bash.sh
 claude/hooks/require-evidence.sh
 templates/mission/spec.md
 templates/mission/verification.md
+templates/mission/plan.md
+templates/orca/plan.md
 docs/claude-code.md
+docs/orca.md
 docs/provenance.md
 docs/trust.md
 scripts/evidence.sh

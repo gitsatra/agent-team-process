@@ -16,7 +16,10 @@ If the owner asks to "set up this system from agent-team-process", follow
 
 The optimizer configures Claude Code (low default effort, 200k compaction,
 bounded tool output, tool-search deferral, managed token discipline), the
-effort-policy skill and Orca bot defaults (low by default; high/max only on
-evidence; DeepSeek 1214 `medium` equals `high`), and the optional permafrost prefix-cache proxy with a cross-platform
-auto-start hook. See docs/optimize.md for flags (`--dry-run`, `--no-proxy`,
-`--no-orca`, `--upstream`, `--proxy-port`) and Windows notes.
+effort-policy and orca-foreman skills, Orca bot defaults and SOUL rules (low
+default; high for very heavy/risky work or after one low failure; max only
+with the owner's explicit approval; DeepSeek 1214 `medium` equals `high`), the
+optional permafrost prefix-cache proxy with a cross-platform auto-start hook,
+and a Linux systemd user timer that re-applies everything after app updates.
+See `docs/optimize.md` and `docs/orca.md` for flags (`--dry-run`, `--no-proxy`,
+`--no-orca`, `--no-timer`, `--upstream`, `--proxy-port`) and Windows notes.
