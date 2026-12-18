@@ -48,7 +48,7 @@ TOKEN_BLOCK = f"""{TOKEN_BEGIN}
 - Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
 - Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
 - Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
-- Use subagents only for genuinely independent or parallel work. Default to low effort; escalate to high, then max, only when the task is hard or has already failed twice (medium equals high on DeepSeek 1214).
+- Use subagents only for genuinely independent or parallel work. Default to low effort; escalate to high for hard tasks or after a low attempt failed once, then max only if high failed twice (medium equals high on DeepSeek 1214).
 - Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction without rereading the codebase.
 - Use /clear or a fresh chat when switching to an unrelated task.
 - Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
@@ -59,7 +59,7 @@ SOUL_BLOCK = f"""{SOUL_BEGIN}
 - Default to low effort for yourself and every worker or subagent. DeepSeek V4.1 Flash 1214 is strong at low.
 - DeepSeek 1214 tiers: low = budget 50, high = 75, max = 100. `medium` (and `xhigh`) map to 75, exactly the same as `high`; never use `medium` as a cheaper middle tier.
 - When starting a worker with `orca orchestration worker-start`, pass the configured model with an explicit effort, for example `--model opencode-go/deepseek-v4.1-flash --effort low` (use the configured model id from your launch prompt if it differs).
-- Use `--effort high` only for multi-file or architectural work, unclear root causes, security/auth/data/destructive changes, critical independent review, or after a worker failed twice.
+- Use `--effort high` only for multi-file or architectural work, unclear root causes, security/auth/data/destructive changes, critical independent review, or after a low-effort attempt failed or was incomplete.
 - Use `--effort max` only when high already failed twice on the same task or the owner explicitly asks for max.
 - Follow-up small fixes return to low. Never escalate "to be safe".
 - State the chosen effort and a one-line reason in the worker brief; do not start extra workers just to change effort.

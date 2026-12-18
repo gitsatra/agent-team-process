@@ -35,7 +35,8 @@ and `max` rarely.
   - security, auth, payments, destructive data changes, migrations, or
     concurrency are involved;
   - a critical change needs independent review beyond the usual check;
-  - a worker has failed twice on the same task.
+  - a low-effort worker failed a check, returned an incomplete result, or failed
+    once on the same task.
 - **max** — rare: high effort already failed twice on the same task, or the
   owner explicitly asks for max/ultra. Never use max "to be safe".
 

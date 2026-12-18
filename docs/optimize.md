@@ -51,7 +51,7 @@ py -3 scripts\optimize.py
    - Default low (DeepSeek 1214 budget 50); `--effort high` (75) only for
      multi-module/architectural work, unclear root causes, risky
      (security/auth/data/destructive) changes, critical review, or after a
-     worker failed twice; `--effort max` (100) only if high failed twice or the
+     worker failed once; `--effort max` (100) only if high failed twice or the
      owner asks. Do not use `medium` as a middle tier: on 1214 it equals `high`.
    - Bots pass `--model <configured-model> --effort <level>` explicitly to
      `orca orchestration worker-start`.

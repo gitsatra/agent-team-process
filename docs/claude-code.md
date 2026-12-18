@@ -57,11 +57,11 @@ What DeepSeek V4.1 Flash 1214 actually understands: `low` = budget 50, `high`
 | Triage / routing | low | classification is cheap |
 | Exploration / mapping | low | breadth, not depth |
 | Implementation | low | the default workhorse |
-| Hard implementation | high | multi-module, design decisions, or failed once |
+| Hard implementation | high | multi-module, design decisions, or low attempt failed once |
 | Independent review | low | high only for security/data/destructive changes |
 | Deep debugging | high | causal reasoning after a first failure |
 | Research / vetting | high | rare, high stakes |
-| Repeated high failure / owner asks | max | rare |
+| High failed twice / owner asks | max | rare |
 
 Set `effortLevel: "low"` in `~/.claude/settings.json` (or run
 `scripts/optimize.py`). It is the default for sessions that do not pass
