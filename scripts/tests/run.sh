@@ -138,6 +138,83 @@ test_ledger_verify_detects_handwritten_row() {
   # Removing the row but keeping the chain must also fail.
 }
 
+test_legacy_ledger_adopted_by_stamp_and_verify() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d ledger key
+  d=$(mktemp -d "$TMP_ROOT/legacy.XXXXXX")
+  mkdir -p "$d/.agent"
+  ledger="$d/.agent/evidence.md"
+  key="$d/ledger.key"
+  cat >"$ledger" <<'LEDGER'
+# Evidence ledger
+
+| # | label | command | exit | output (200 chars) | time |
+|---|-------|---------|------|--------------------|------|
+| 1 | old check | `pytest` | 0 | ok | 2026-12-10T00:00:00Z |
+LEDGER
+  AGENT_PROJECT_DIR="$d" AGENT_LEDGER_KEY_FILE="$key" \
+    "$ROOT/scripts/evidence.sh" new -- true >/dev/null || return 1
+  [ "$(wc -l <"$ledger.chain" | tr -d ' ')" = "2" ] || { fail "legacy rows were not adopted into the chain"; return 1; }
+  AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" verify --ledger "$ledger" >/dev/null 2>&1 \
+    || { fail "adopted legacy chain did not verify"; return 1; }
+}
+
+test_ledger_adopt_command() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d ledger key
+  d=$(mktemp -d "$TMP_ROOT/adopt.XXXXXX")
+  mkdir -p "$d/.agent"
+  ledger="$d/.agent/evidence.md"
+  key="$d/ledger.key"
+  cat >"$ledger" <<'LEDGER'
+# Evidence ledger
+| # | label | command | exit | output (200 chars) | time |
+|---|-------|---------|------|--------------------|------|
+| 1 | a | `true` | 0 | ok | 2026-12-10T00:00:00Z |
+| 2 | b | `true` | 0 | ok | 2026-12-10T00:00:01Z |
+LEDGER
+  if AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" verify --ledger "$ledger" >/dev/null 2>&1; then
+    fail "unchained legacy ledger verified before adoption"; return 1
+  fi
+  AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" adopt --ledger "$ledger" >/dev/null 2>&1 \
+    || { fail "adopt command failed"; return 1; }
+  AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" verify --ledger "$ledger" >/dev/null 2>&1 \
+    || { fail "adopted chain did not verify"; return 1; }
+  [ "$(wc -l <"$ledger.chain" | tr -d ' ')" = "2" ] || { fail "adopt should chain all rows"; return 1; }
+  sed 's/| ok |/| edited |/' "$ledger" >"$ledger.tmp" && mv "$ledger.tmp" "$ledger"
+  if AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" verify --ledger "$ledger" >/dev/null 2>&1; then
+    fail "editing an adopted row still verified"; return 1
+  fi
+}
+
+test_stop_hook_ignores_mentions_and_code_examples() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  local d transcript hook key
+  d=$(mktemp -d "$TMP_ROOT/mention.XXXXXX")
+  transcript="$d/transcript.jsonl"
+  hook="$ROOT/claude/hooks/require-evidence.sh"
+  key="$d/ledger.key"
+  mkdir -p "$d/.agent"
+  # A legacy ledger with no chain must not cause false blocks on mentions.
+  printf '| 1 | old | `true` | 0 | ok | now |\n' >"$d/.agent/evidence.md"
+  printf '%s\n' '{"role":"user","content":"the doc says VERIFIED: examples need a row"}' >"$transcript"
+  ( cd "$d" && AGENT_LEDGER_KEY_FILE="$key" printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  assert_eq "$?" "0" || { fail "hook blocked a user mention of VERIFIED"; return 1; }
+
+  printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Example:\n```\nVERIFIED: example only (row 1)\n```\nDone."}]}}' >"$transcript"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  assert_eq "$?" "0" || { fail "hook blocked a fenced code example"; return 1; }
+
+  # A real assistant claim on a legacy ledger blocks with adopt guidance.
+  printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"VERIFIED: old check passes (row 1)"}]}}' >"$transcript"
+  out=$( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" 2>&1 )
+  assert_eq "$?" "2" || { fail "hook allowed a VERIFIED claim on an unchained legacy ledger"; return 1; }
+  assert_contains "adopt" "$out" || return 1
+  AGENT_LEDGER_KEY_FILE="$key" python3 "$ROOT/scripts/ledger.py" adopt --ledger "$d/.agent/evidence.md" >/dev/null 2>&1 || return 1
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  assert_eq "$?" "0" || { fail "hook still blocked after adopt"; return 1; }
+}
+
 # --- verify.sh -------------------------------------------------------------
 
 test_verify_override_command() {
@@ -610,6 +687,8 @@ run_test "evidence: path override" test_evidence_path_override
 run_test "evidence: missing project dir" test_evidence_missing_project_dir
 run_test "evidence: hash chain and tamper detection" test_evidence_hash_chain_valid_and_tamper_detected
 run_test "evidence: handwritten row rejected" test_ledger_verify_detects_handwritten_row
+run_test "evidence: legacy ledger adopted by stamp" test_legacy_ledger_adopted_by_stamp_and_verify
+run_test "evidence: adopt command" test_ledger_adopt_command
 run_test "verify: override command" test_verify_override_command
 run_test "verify: cargo detection" test_verify_cargo_detection
 run_test "verify: pnpm detection and failure" test_verify_pnpm_detection_and_failure
@@ -634,6 +713,7 @@ run_test "review: unterminated block safe" test_install_unterminated_block_is_sa
 run_test "review: force replaces conflict" test_install_force_replaces_conflict
 run_test "review: path with spaces" test_install_path_with_spaces
 run_test "review: stop hook requires ledger" test_stop_hook_requires_ledger
+run_test "review: stop hook ignores mentions and code examples" test_stop_hook_ignores_mentions_and_code_examples
 run_test "optimize: claude tuning idempotent" test_optimize_applies_claude_tuning_idempotently
 run_test "optimize: orca foreman policy idempotent" test_optimize_orca_foreman_policy_idempotent
 

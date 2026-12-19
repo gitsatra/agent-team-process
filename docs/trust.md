@@ -30,7 +30,12 @@ UNVERIFIED: benchmark cost — single run only; repeat 3 times
 ```
 
 A `VERIFIED:` line must cite an existing ledger row with exit `0`. The Stop
-hook checks the chain and every cited row before letting the reply finish.
+hook checks the chain and every cited row before letting the reply finish. It
+only evaluates assistant text outside fenced code blocks, so docs or user
+messages that merely mention `VERIFIED:` do not trigger ledger checks. A legacy
+ledger without a chain blocks once with adopt guidance; `ledger.py adopt` (or
+the next `scripts/evidence.sh` run) seeds the chain for existing rows and every
+change after that is detected.
 
 ## When to spend extra requests
 
@@ -61,6 +66,9 @@ scripts/evidence.sh tests -- python3 -m unittest
 
 # verify the chain manually (the Stop hook does this automatically)
 python3 scripts/ledger.py verify
+
+# migrate a legacy ledger created before hash-chaining (explicit, once)
+python3 scripts/ledger.py adopt
 
 # full repository self-test
 bash scripts/tests/run.sh

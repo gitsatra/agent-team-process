@@ -10,7 +10,11 @@ exits with the command's exit code. Rows are appended to `.agent/evidence.md`
 and chained into `.agent/evidence.md.chain` (HMAC-SHA256, local key at
 `~/.agent-team/ledger.key`). `python3 scripts/ledger.py verify` checks the chain;
 the Stop hook runs it automatically. A hand-written or edited row fails the
-chain even when the table looks normal.
+chain even when the table looks normal. Legacy ledgers created before chaining
+are migrated once with `python3 scripts/ledger.py adopt` (or automatically on
+the next `evidence.sh` stamp); hooks never auto-adopt, so deleting a chain file
+cannot reset trust. The hook reads only assistant claim lines outside fenced
+code blocks.
 
 ```
 | # | label | command | exit | output (200 chars) | time |

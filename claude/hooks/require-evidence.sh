@@ -11,18 +11,13 @@ transcript=$(printf '%s' "$input" \
 [ -n "$transcript" ] || exit 0
 [ -f "$transcript" ] || exit 0
 
-# Only the tail matters; old verified claims from earlier turns are fine.
+# Cheap prefilter; ledger.py decides whether the assistant actually claimed
+# VERIFIED (outside code blocks). Texts that merely mention the word do not
+# trigger a ledger check.
 tail -n 400 "$transcript" | grep -q 'VERIFIED:' || exit 0
 
 project_dir=${AGENT_PROJECT_DIR:-$PWD}
 ledger=${AGENT_EVIDENCE_FILE:-$project_dir/.agent/evidence.md}
-if [ ! -s "$ledger" ] || ! grep -q '^| [0-9]' "$ledger" 2>/dev/null; then
-  printf 'BLOCKED: the reply claims VERIFIED but no evidence ledger rows exist.\n' >&2
-  printf 'Run the checks through scripts/evidence.sh (or /verify), then restate the claim as:\n' >&2
-  printf '  VERIFIED: <claim> — <command> → exit 0 (row <N>)\n' >&2
-  printf 'If a check could not run, write UNVERIFIED and say why.\n' >&2
-  exit 2
-fi
 
 hook_dir=$(cd "$(dirname "$0")" 2>/dev/null && pwd || dirname "$0")
 verifier=${AGENT_LEDGER_VERIFIER:-}
@@ -53,85 +48,18 @@ if [ -z "$py" ] || [ -z "$verifier" ]; then
   exit 2
 fi
 
-if ! verify_out=$("$py" "$verifier" verify --ledger "$ledger" 2>&1); then
-  printf 'BLOCKED: evidence ledger failed its integrity check: %s\n' "$verify_out" >&2
-  printf 'Re-run the checks through scripts/evidence.sh (never hand-edit ledger rows), then restate.\n' >&2
-  exit 2
+check_out=$("$py" "$verifier" stop-check --transcript "$transcript" --ledger "$ledger" 2>&1)
+status=$?
+if [ "$status" -eq 0 ]; then
+  exit 0
 fi
 
-check_out=$("$py" - "$transcript" "$ledger" <<'PY' 2>&1
-import json, re, sys
-from pathlib import Path
-
-transcript, ledger = Path(sys.argv[1]), Path(sys.argv[2])
-
-def assistant_texts(obj):
-    if not isinstance(obj, dict):
-        return []
-    if obj.get("type") == "assistant" or obj.get("role") == "assistant":
-        msg = obj.get("message", obj)
-        content = msg.get("content") if isinstance(msg, dict) else None
-        if isinstance(content, str):
-            return [content]
-        if isinstance(content, list):
-            return [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
-    return []
-
-lines = transcript.read_text(errors="replace").splitlines()[-400:]
-texts = []
-for line in lines:
-    try:
-        obj = json.loads(line)
-    except Exception:
-        continue
-    texts.extend(assistant_texts(obj))
-
-claims = []
-for text in texts:
-    for ln in text.splitlines():
-        if "VERIFIED:" in ln:
-            claims.append(ln.strip())
-if not claims:
-    sys.exit(0)
-
-exits = {}
-for line in ledger.read_text(errors="replace").splitlines():
-    if not re.match(r"^\| [0-9]+ \|", line):
-        continue
-    parts = re.split(r"(?<!\\)\|", line)
-    if len(parts) < 6:
-        continue
-    try:
-        n = int(parts[1].strip())
-    except ValueError:
-        continue
-    exits[n] = parts[4].strip()
-
-problems = []
-for claim in claims:
-    refs = [int(m.group(1)) for m in re.finditer(r"row\s*#?(\d+)", claim, re.I)]
-    if not refs:
-        problems.append(f"claim has no row reference: {claim[:140]}")
-        continue
-    for n in refs:
-        if n not in exits:
-            problems.append(f"row {n} does not exist: {claim[:140]}")
-        elif exits[n] != "0":
-            problems.append(f"row {n} has exit {exits[n]}, not 0: {claim[:140]}")
-
-if problems:
-    for p in problems:
-        print(p, file=sys.stderr)
-    sys.exit(10)
-PY
-)
-check_status=$?
-if [ "$check_status" -ne 0 ]; then
-  printf 'BLOCKED: VERIFIED claim failed the evidence check:\n%s\n' "$check_out" >&2
-  printf 'Cite an existing ledger row with exit 0 as "(row N)" — e.g.\n' >&2
-  printf '  VERIFIED: <claim> — <command> → exit 0 (row <N>)\n' >&2
-  printf 'If a check could not run or failed, write UNVERIFIED / FAILED and say why.\n' >&2
-  exit 2
-fi
-
-exit 0
+printf 'BLOCKED: %s\n' "$check_out" >&2
+case "$check_out" in
+  *"hash chain missing"*)
+    printf 'Legacy ledger without a chain: run `python3 scripts/ledger.py adopt` once (or re-run a check through scripts/evidence.sh), then restate.\n' >&2
+    ;;
+esac
+printf 'Cite an existing exit-0 ledger row as "(row N)" — e.g. VERIFIED: <claim> — <command> → exit 0 (row <N>).\n' >&2
+printf 'If a check could not run or failed, write UNVERIFIED / FAILED and say why.\n' >&2
+exit 2
