@@ -77,7 +77,12 @@ bash scripts/tests/run.sh
 ## Windows
 
 The ledger helper is pure Python. The shell wrapper (`scripts/evidence.sh`)
-runs under Git Bash (bundled with Git for Windows), which Claude Code uses for
-Bash hooks. If `python3` is not on PATH, set `PYTHON` to your Python executable;
-the optimizer (`scripts/optimize.py` / `scripts/optimize.ps1`) already requires
-Python 3.
+and Stop hook run under Git Bash (bundled with Git for Windows), which Claude
+Code uses for Bash hooks. Python detection tries `%PYTHON%`, then `python3`,
+`python`, and the Windows `py -3` launcher; if none works, set `PYTHON` to your
+Python executable. Windows paths in the hook's transcript JSON are normalized
+to `C:/...` form. Legacy ledgers from before hash-chaining still need one
+explicit `python scripts/ledger.py adopt` (or the next `evidence.sh` run) per
+project; new ledgers and adopted ones need nothing further. The timer is
+Linux-only; on Windows re-run `scripts/optimize.py` after major Orca/Claude
+updates.

@@ -7,6 +7,8 @@ input=$(cat)
 transcript=$(printf '%s' "$input" \
   | sed -n 's/.*"transcript_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
   | head -n 1)
+# Normalize escaped Windows separators (C:\\Users\\... -> C:/Users/...).
+transcript=$(printf '%s' "$transcript" | sed 's/\\\\/\\/g' | tr '\\' '/')
 
 [ -n "$transcript" ] || exit 0
 [ -f "$transcript" ] || exit 0
@@ -38,17 +40,28 @@ if [ -z "$verifier" ] && [ -L "$0" ]; then
   fi
 fi
 
-py=${PYTHON:-}
-if [ -z "$py" ]; then
-  py=$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)
-fi
-if [ -z "$py" ] || [ -z "$verifier" ]; then
+run_py() {
+  if [ -n "${PYTHON:-}" ] && "$PYTHON" -c 'import sys' >/dev/null 2>&1; then
+    "$PYTHON" "$@"; return $?
+  fi
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
+    python3 "$@"; return $?
+  fi
+  if command -v python >/dev/null 2>&1 && python -c 'import sys' >/dev/null 2>&1; then
+    python "$@"; return $?
+  fi
+  if command -v py >/dev/null 2>&1 && py -3 -c 'import sys' >/dev/null 2>&1; then
+    py -3 "$@"; return $?
+  fi
+  return 127
+}
+if [ -z "$verifier" ] || ! run_py -c 'pass' >/dev/null 2>&1; then
   printf 'BLOCKED: cannot verify the evidence ledger (python or ledger.py not found).\n' >&2
   printf 'Install the kit or set AGENT_LEDGER_VERIFIER to scripts/ledger.py, then restate the claim.\n' >&2
   exit 2
 fi
 
-check_out=$("$py" "$verifier" stop-check --transcript "$transcript" --ledger "$ledger" 2>&1)
+check_out=$(run_py "$verifier" stop-check --transcript "$transcript" --ledger "$ledger" 2>&1)
 status=$?
 if [ "$status" -eq 0 ]; then
   exit 0

@@ -91,12 +91,23 @@ printf '| %s | %s | `%s` | %s | %s | %s |\n' \
 
 # Stamp the row into the tamper-evident chain (local, no network).
 script_dir=$(cd "$(dirname "$0")" && pwd)
-py=${PYTHON:-}
-if [ -z "$py" ]; then
-  py=$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)
-fi
-if [ -n "$py" ] && [ -f "$script_dir/ledger.py" ]; then
-  AGENT_EVIDENCE_FILE="$ledger" "$py" "$script_dir/ledger.py" stamp --ledger "$ledger" >/dev/null || \
+run_py() {
+  if [ -n "${PYTHON:-}" ] && "$PYTHON" -c 'import sys' >/dev/null 2>&1; then
+    "$PYTHON" "$@"; return $?
+  fi
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
+    python3 "$@"; return $?
+  fi
+  if command -v python >/dev/null 2>&1 && python -c 'import sys' >/dev/null 2>&1; then
+    python "$@"; return $?
+  fi
+  if command -v py >/dev/null 2>&1 && py -3 -c 'import sys' >/dev/null 2>&1; then
+    py -3 "$@"; return $?
+  fi
+  return 127
+}
+if [ -f "$script_dir/ledger.py" ] && run_py -c 'pass' >/dev/null 2>&1; then
+  AGENT_EVIDENCE_FILE="$ledger" run_py "$script_dir/ledger.py" stamp --ledger "$ledger" >/dev/null || \
     printf 'evidence: warning: could not stamp ledger hash chain\n' >&2
 else
   printf 'evidence: warning: python not found; ledger row is not hash-chained\n' >&2
