@@ -678,6 +678,63 @@ FAKECLI
   assert_contains "policy already current" "$out" || return 1
 }
 
+test_proxy_retries_transient_dns_failure() {
+  command -v python3 >/dev/null 2>&1 || { printf '  skip: python3 not found\n'; return 0; }
+  python3 - "$ROOT" <<'PY' || return 1
+import http.server, importlib.util, json, os, socket, sys, threading, urllib.request
+
+root = sys.argv[1]
+class Up(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get('content-length') or 0))
+        body = json.dumps({"ok": True}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a):
+        pass
+
+up = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Up)
+threading.Thread(target=up.serve_forever, daemon=True).start()
+os.environ.update({
+    "PERMAFROST_HOST": "127.0.0.1",
+    "PERMAFROST_UPSTREAM": "http://127.0.0.1:%d" % up.server_address[1],
+    "PERMAFROST_MODE": "aggressive",
+    "PERMAFROST_FREEZE_ENV": "0",
+    "PERMAFROST_COALESCE": "0",
+})
+path = os.path.join(root, "claude", "permafrost", "proxy", "permafrost_proxy.py")
+sys.path.insert(0, os.path.dirname(path))
+spec = importlib.util.spec_from_file_location("pp", path)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+calls = {"n": 0}
+real = mod._upstream_conn
+class Bad:
+    def request(self, *a, **k):
+        raise socket.gaierror(-3, "Temporary failure in name resolution")
+    def close(self):
+        pass
+def flaky(fresh=False):
+    calls["n"] += 1
+    return (Bad(), False) if calls["n"] <= 2 else real(fresh=fresh)
+mod._upstream_conn = flaky
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), mod.Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+req = urllib.request.Request(
+    "http://127.0.0.1:%d/v1/messages" % srv.server_address[1],
+    data=b'{"x":1}', headers={"Content-Type": "application/json"})
+with urllib.request.urlopen(req, timeout=10) as r:
+    body = r.read().decode()
+assert r.status == 200 and json.loads(body) == {"ok": True}, (r.status, body)
+assert calls["n"] == 3, "expected 2 DNS retries then success, got %d attempts" % calls["n"]
+PY
+}
+
 # --- run -------------------------------------------------------------------
 
 run_test "evidence: success row" test_evidence_success_row
@@ -716,6 +773,7 @@ run_test "review: stop hook requires ledger" test_stop_hook_requires_ledger
 run_test "review: stop hook ignores mentions and code examples" test_stop_hook_ignores_mentions_and_code_examples
 run_test "optimize: claude tuning idempotent" test_optimize_applies_claude_tuning_idempotently
 run_test "optimize: orca foreman policy idempotent" test_optimize_orca_foreman_policy_idempotent
+run_test "proxy: retries transient DNS failures" test_proxy_retries_transient_dns_failure
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

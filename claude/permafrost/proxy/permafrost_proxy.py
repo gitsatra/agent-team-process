@@ -50,6 +50,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import socket
 import ssl
 import sys
 import threading
@@ -750,8 +751,11 @@ class Handler(BaseHTTPRequestHandler):
         headers = self._build_upstream_headers()
 
         resp = None
-        for attempt in (0, 1):  # retry once, but ONLY for a stale reused conn
-            conn, reused = _upstream_conn(fresh=attempt > 0)
+        fresh = False
+        stale_retry_left = True
+        preconnect_retries = 0
+        while True:
+            conn, reused = _upstream_conn(fresh=fresh)
             try:
                 conn.request(method, path, body=out_bytes, headers=headers)
                 resp = conn.getresponse()
@@ -759,14 +763,23 @@ class Handler(BaseHTTPRequestHandler):
             except (http.client.HTTPException, BrokenPipeError, ConnectionResetError,
                     ssl.SSLError, OSError) as e:
                 _drop_upstream_conn()
-                # Retry only when a *reused* keep-alive connection failed: the
-                # server closed it while idle, so our request never landed and a
-                # resend is safe. A fresh connection that failed is a genuine
-                # error — resending a POST could double-charge / double-execute.
-                if attempt or not reused:
-                    self._json(502, {"error": "upstream unreachable", "detail": str(e),
-                                     "upstream": UPSTREAM})
-                    return None
+                fresh = True
+                # Retry when a *reused* keep-alive connection failed: the server
+                # closed it while idle, so our request never landed and a resend
+                # is safe. A fresh connection failure is retried only when it
+                # happened before any request bytes could reach the server
+                # (DNS lookup or TCP connect), where a resend cannot double
+                # charge / double execute.
+                if reused and stale_retry_left:
+                    stale_retry_left = False
+                    continue
+                if isinstance(e, (socket.gaierror, ConnectionRefusedError)) and preconnect_retries < 3:
+                    preconnect_retries += 1
+                    time.sleep(0.35 * preconnect_retries)  # 0.35s, 0.7s, 1.05s
+                    continue
+                self._json(502, {"error": "upstream unreachable", "detail": str(e),
+                                 "upstream": UPSTREAM})
+                return None
 
         status = resp.status or 200
         self.send_response(status)
@@ -825,14 +838,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json(self, status: int, obj: dict) -> None:
         payload = json.dumps(obj, ensure_ascii=False, indent=2).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
         try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
             self.wfile.write(payload)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass  # client already gave up; nothing left to report
 
 
 def main() -> None:

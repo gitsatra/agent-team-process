@@ -80,6 +80,12 @@ py -3 scripts\optimize.py
    - Idle keepalive is **off** by default (`--keepalive-s 0`) because it replays
      the last request and spends real output tokens; enable it only if idle
      cache eviction costs more than that.
+   - Transient DNS/TCP-connect failures are retried up to three times with short
+     backoff before returning `502 upstream unreachable`; a 502 means the
+     upstream really could not be reached (for example a momentary network/DNS
+     drop on the machine), not a Claude/Orca failure.
+   - When the installed proxy files change, `optimize.py` restarts
+     `atp-permafrost.service` so the running process loads the new code.
 6. **Persistence timer (Linux)**: installs `atp-optimize.service` and
    `atp-optimize.timer` as systemd user units (every 6 hours, `Persistent=true`)
    to re-apply these idempotent settings after Claude/Orca updates. It is

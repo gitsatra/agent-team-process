@@ -420,34 +420,51 @@ def optimize_orca(home: Path, dry: bool) -> None:
 # Permafrost cache proxy
 # ---------------------------------------------------------------------------
 
-def install_proxy_files(home: Path, dry: bool) -> tuple[Path, Path, Path]:
+def _same_bytes(a: Path, b: Path) -> bool:
+    try:
+        return a.read_bytes() == b.read_bytes()
+    except OSError:
+        return False
+
+
+def install_proxy_files(home: Path, dry: bool) -> tuple[Path, Path, Path, bool]:
     base = home / ".agent-team"
     proxy_dir = base / "permafrost" / "proxy"
     hooks_dir = base / "hooks"
     src_proxy = REPO / "claude" / "permafrost" / "proxy"
     src_hook = REPO / "claude" / "hooks" / "ensure-permafrost.py"
+    hook_dst = hooks_dir / "ensure-permafrost.py"
+    changed = False
     if dry:
         say(f"would install permafrost proxy -> {proxy_dir}")
         say(f"would install proxy hook -> {hooks_dir}")
     else:
         proxy_dir.mkdir(parents=True, exist_ok=True)
         for name in ("permafrost_align.py", "permafrost_proxy.py"):
-            shutil.copy2(src_proxy / name, proxy_dir / name)
+            src, dst = src_proxy / name, proxy_dir / name
+            if not _same_bytes(src, dst):
+                changed = True
+            shutil.copy2(src, dst)
         for extra in ("LICENSE", "NOTICE.md"):
             src = REPO / "claude" / "permafrost" / extra
             if src.exists():
-                shutil.copy2(src, base / "permafrost" / extra)
+                dst = base / "permafrost" / extra
+                if not _same_bytes(src, dst):
+                    changed = True
+                shutil.copy2(src, dst)
         hooks_dir.mkdir(parents=True, exist_ok=True)
-        hook_dst = hooks_dir / "ensure-permafrost.py"
+        if not _same_bytes(src_hook, hook_dst):
+            changed = True
         shutil.copy2(src_hook, hook_dst)
         try:
             hook_dst.chmod(hook_dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         except Exception:
             pass
-    return proxy_dir / "permafrost_proxy.py", hooks_dir / "ensure-permafrost.py", base / "permafrost.json"
+    return proxy_dir / "permafrost_proxy.py", hook_dst, base / "permafrost.json", changed
 
 
-def setup_systemd(home: Path, proxy_py: Path, cfg: dict, dry: bool, no_systemd: bool) -> bool:
+def setup_systemd(home: Path, proxy_py: Path, cfg: dict, dry: bool, no_systemd: bool,
+                  force_restart: bool = False) -> bool:
     if no_systemd or not sys.platform.startswith("linux"):
         return False
     systemctl = shutil.which("systemctl")
@@ -499,7 +516,7 @@ def setup_systemd(home: Path, proxy_py: Path, cfg: dict, dry: bool, no_systemd: 
         return True
     try:
         subprocess.run([systemctl, "--user", "daemon-reload"], capture_output=True, timeout=30)
-        if changed:
+        if changed or force_restart:
             subprocess.run([systemctl, "--user", "enable", "atp-permafrost.service"], capture_output=True, timeout=30)
             subprocess.run([systemctl, "--user", "restart", "atp-permafrost.service"], capture_output=True, timeout=30)
         else:
@@ -604,7 +621,7 @@ def setup_optimize_timer(home: Path, dry: bool, no_timer: bool) -> None:
 
 
 def optimize_proxy(home: Path, dry: bool, args: argparse.Namespace, settings_base: str | None) -> tuple[bool, str | None, str, int]:
-    proxy_py, hook, cfg_path = install_proxy_files(home, dry)
+    proxy_py, hook, cfg_path, proxy_changed = install_proxy_files(home, dry)
     existing: dict = {}
     if cfg_path.exists():
         try:
@@ -648,7 +665,7 @@ def optimize_proxy(home: Path, dry: bool, args: argparse.Namespace, settings_bas
         except Exception:
             pass
 
-    ok = setup_systemd(home, proxy_py, cfg, dry, args.no_systemd)
+    ok = setup_systemd(home, proxy_py, cfg, dry, args.no_systemd, force_restart=proxy_changed)
     if not ok and not dry:
         ok = ensure_proxy_running(home, hook, dry)
     if ok and not dry:
