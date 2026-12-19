@@ -277,7 +277,7 @@ def extract_claims(transcript: Path) -> list[str]:
             if stripped.startswith("```") or stripped.startswith("~~~"):
                 in_fence = not in_fence
                 continue
-            if not in_fence and "VERIFIED:" in ln:
+            if not in_fence and re.search(r"(?<![A-Za-z0-9_])VERIFIED:", ln):
                 claims.append(ln.strip())
     return claims
 

@@ -205,6 +205,11 @@ test_stop_hook_ignores_mentions_and_code_examples() {
   ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
   assert_eq "$?" "0" || { fail "hook blocked a fenced code example"; return 1; }
 
+  # UNVERIFIED must not be read as a VERIFIED claim.
+  printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Tests pass (row 1).\n**UNVERIFIED:** real Telegram delivery was not tested."}]}}' >"$transcript"
+  ( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" >/dev/null 2>&1 )
+  assert_eq "$?" "0" || { fail "hook blocked an UNVERIFIED line"; return 1; }
+
   # A real assistant claim on a legacy ledger blocks with adopt guidance.
   printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"VERIFIED: old check passes (row 1)"}]}}' >"$transcript"
   out=$( cd "$d" && printf '{"transcript_path":"%s"}\n' "$transcript" | AGENT_LEDGER_KEY_FILE="$key" "$hook" 2>&1 )

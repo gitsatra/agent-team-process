@@ -16,7 +16,7 @@ transcript=$(printf '%s' "$transcript" | sed 's/\\\\/\\/g' | tr '\\' '/')
 # Cheap prefilter; ledger.py decides whether the assistant actually claimed
 # VERIFIED (outside code blocks). Texts that merely mention the word do not
 # trigger a ledger check.
-tail -n 400 "$transcript" | grep -q 'VERIFIED:' || exit 0
+tail -n 400 "$transcript" | grep -Eq '(^|[^[:alpha:]])VERIFIED:' || exit 0
 
 project_dir=${AGENT_PROJECT_DIR:-$PWD}
 ledger=${AGENT_EVIDENCE_FILE:-$project_dir/.agent/evidence.md}
