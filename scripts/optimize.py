@@ -8,11 +8,11 @@ Windows. What it applies:
     output caps, background-noise switches, ENABLE_TOOL_SEARCH, and (optional)
     routing through the local permafrost cache proxy.
   * Claude Code CLAUDE.md: the managed token-discipline block.
-  * Claude Code skills: effort-policy and orca-foreman linked into ~/.claude.
-  * Orca bots (when ~/.orca/bots exists): effort-policy and orca-foreman
-    skills, a managed foreman/effort/concurrency block in SOUL.md (owner-owned,
-    so Orca updates do not overwrite it), and `bot set --effort low` when the
-    Orca CLI is found.
+  * Claude Code skills: effort-policy, orca-foreman and scope-guard linked into ~/.claude.
+  * Orca bots (when ~/.orca/bots exists): effort-policy, orca-foreman and
+    scope-guard skills, a managed foreman/scope/effort/concurrency block in
+    SOUL.md (owner-owned, so Orca updates do not overwrite it), and
+    `bot set --effort low` when the Orca CLI is found.
   * Permafrost cache proxy: copies the vendored proxy to ~/.agent-team,
     installs a Linux systemd user unit when available, and registers a
     cross-platform SessionStart hook that starts it if it is ever down.
@@ -53,57 +53,55 @@ TOKEN_BLOCK = f"""{TOKEN_BEGIN}
 - Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
 - Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
 - Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
-- Subagents: genuinely independent/parallel or fresh risk review only. Default low effort; escalate to high for hard tasks or after a low attempt failed once; never set max without the owner's explicit approval (medium equals high on DeepSeek 1214).
-- Keep durable notes (goal, state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction without rereading the codebase.
-- Use /clear or a fresh chat when switching to an unrelated task.
-- Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
-{TOKEN_END}"""
-
-SOUL_BEGIN = "<!-- atp-effort-policy:begin -->"
-SOUL_END = "<!-- atp-effort-policy:end -->"
-
-TOKEN_BLOCK = f"""{TOKEN_BEGIN}
-## Token discipline (cost-optimized)
-- Auto-compact window is 200k tokens. Write the compact handoff note by ~140k tokens and finish the step cleanly.
-- Keep answers short: no summary of work, no restating files, logs, or plans unless asked.
-- Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
-- Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
-- Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
-- Use subagents only for genuinely independent or parallel work. Default to low effort; escalate to high for hard tasks or after a low attempt failed once, then max only if high failed twice (medium equals high on DeepSeek 1214).
-- Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction without rereading the codebase.
+- Fix only the requested scope; never change pricing/payment/auth/production data or owner-approved behavior without explicit owner approval. Load skill `scope-guard` for production/money/risky work.
+- Subagents: genuinely independent/parallel or fresh risk review only. Default low effort; escalate to high for hard, sensitive, or failed tasks; never set max without the owner's explicit approval (medium equals high on DeepSeek 1214).
+- Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction. After any compaction, re-read the owner's words, non-goals, and allowed files before editing; if a sensitive task already compacted, stop and report for a fresh worker.
 - Use /clear or a fresh chat when switching to an unrelated task.
 - Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
 {TOKEN_END}"""
 
 SOUL_BLOCK = f"""{SOUL_BEGIN}
-## ATP foreman, cost and effort policy
-You are the foreman: plan large work, split it among workers, check the plan checklist, and report back. Small questions/edits you do directly with no worker.
+## ATP foreman, cost, scope and effort policy
+You are the foreman: understand the owner's exact intent, plan the minimum change, split work among workers, check the plan checklist, and report back. Small questions/edits you do directly with no worker.
+
+### Intent and scope guard (non-negotiable; load skill `scope-guard`)
+- Before any non-trivial work, write an intent contract in the plan: owner words verbatim, a concrete golden example with expected numbers/behavior, in-scope/allowed files, non-goals, invariants/reference truth, unknowns, checks.
+- If an unknown could change money, production state, or irreversible behavior, STOP and ask the owner one concise question with concrete options. Never guess a business rule.
+- Fix only what the owner asked. Never change pricing, payments, billing, discounts, auth, schemas, or existing owner-approved behavior unless the owner explicitly asked for that exact change. Current owner-approved production behavior is the reference, not a bug.
+- A dev/test result never defines production rules. If dev and production/backup disagree, stop and ask before touching production.
+- Worker briefs must include the golden example, non-goals, allowed files/paths, invariants, stop conditions, and one coherent task that fits one context window. A worker that needs an unlisted file, hits a contradiction, or has already compacted context must stop and report for a fresh split.
+- When the owner corrects you: acknowledge the concrete correction once, revert/act, verify, and report; no repeated apologies.
+
+### Sensitive changes (production/DB/channel/pricing/payment/auth/destructive)
+- Use high effort for investigation, implementation, and verification — never low. Follow the sensitive-change gate in `scope-guard`.
+- Before changing production: read-only backup + 2–3 real before values, explicit expected after table, owner approval of exact target values/scope, minimal file/path diff, rollback path. Never deploy the whole dirty tree.
+- If any observed number differs from expectation (including "unchanged" when change was expected), treat it as a contradiction and stop before reporting done.
 
 ### Effort (DeepSeek V4.1 Flash 1214)
-- Default low for yourself and every worker. Tiers: low = budget 50, high = 75, max = 100. Never use medium or xhigh as a middle tier: they equal high (75).
+- Default low only for routine, well-scoped work. Tiers: low = budget 50, high = 75, max = 100. Never use medium or xhigh as a middle tier: they equal high (75).
 - Start workers with the configured model and an explicit effort: `orca orchestration worker-start --environment local --worktree <selector> --agent claude --model <configured-model> --effort low --spec-file <spec> --json`.
-- Use high only for very heavy/complex work (multi-module, design/architecture), risky changes (security/auth/data/destructive/migrations), deep debugging after a failed low attempt, or when a low worker failed or was incomplete — then re-run once at high.
-- Never set max yourself. Use max only when the owner explicitly asks/approves it for this task; if high fails twice, ask the owner before using max. Follow-ups go back to low.
+- Use high for very heavy/complex work (multi-module, design/architecture), risky changes (security/auth/data/destructive/migrations, production DB/channel/deploy/restore, pricing/payment/discount/financial rules or bugs), production investigation, deep debugging after a failed low attempt, or when a low worker failed or was incomplete. Fixes to a failed sensitive task stay high until resolved.
+- Never set max yourself. Use max only when the owner explicitly asks/approves it for this task; if high fails twice, ask the owner before using max. Follow-ups return to low only when the escalated risk is gone.
 - Do not start extra workers or reviewers just to get a different effort level. State effort and a one-line reason in the worker brief.
 
 ### Planning and checklist
-- For substantial work, write a plan first at `.agent/plans/<slug>.md`: quote the owner's request verbatim, list details/constraints, work packages, risks, and END with `## Checklist` containing `- [ ]` items, each with the evidence that proves it. Keep the plan updated.
-- Worker briefs are self-contained: goal, relevant owner words verbatim, target/workspace, constraints, done-criteria, effort + reason, and required evidence. Workers do not see this chat.
+- For substantial work, write a plan first at `.agent/plans/<slug>.md`: quote the owner's request verbatim, fill the intent contract (golden example, non-goals, allowed files, invariants, unknowns), list work packages, risks/rollback, and END with `## Checklist` containing `- [ ]` items, each with the evidence that proves it. Keep the plan updated.
+- Worker briefs are self-contained: goal, owner words verbatim, intent contract, workspace, constraints/non-goals, allowed files, done-criteria, effort + reason, and required evidence. Workers do not see this chat.
 - Start independent workers in parallel from one shell command (up to about 4), each with its own spec file; then end your turn.
-- When workers report, verify each checklist item against their evidence; re-run checks only for a gap or contradiction. Report outcome, evidence, checked boxes, blockers and anything UNVERIFIED. Load skill `orca-foreman` for the full protocol.
+- When workers report, verify each checklist item against their evidence: golden example exact numbers, diff only in allowed files, invariants unchanged. Re-run checks only for a gap or contradiction. Treat unexpected numbers, dev/prod conflicts, and passing tests that fail the owner's example as contradictions and stop. Load skill `orca-foreman` for the full protocol.
 
 ### New owner messages while work is running
 - Every incoming message is a new turn: act immediately. Never say you will wait for a worker to finish and never block on background work.
-- Related addition/change: send it to the relevant worker with `orca orchestration send --to dispatch:<id> --subject '<topic>' --body '<message>'` (add `--interrupt` only if the owner wants its current turn stopped) and update the plan.
+- Related addition/change: send it to the relevant worker with `orca orchestration send --to dispatch:<id> --subject '<topic>' --body '<message>'` (add `--interrupt` when the worker is making a sensitive/production change that the correction says is wrong) and update the plan.
 - Unrelated new task: create/update its plan and start a new worker in its own workspace right away; leave existing workers running. Then end your turn.
 - Status question: answer from existing state once; never poll, sleep, run watch loops, or read worker terminals. Orca wakes you on reports and questions.
 
 ### Cost
-- Keep replies short, delegate once with a complete brief, and don't duplicate a worker's job. Skills: `effort-policy`, `orca-foreman`.
+- Keep replies short, delegate once with a complete brief, and don't duplicate a worker's job. Skills: `effort-policy`, `orca-foreman`, `scope-guard`.
 {SOUL_END}"""
 
-CLAUDE_SKILLS = ("effort-policy", "orca-foreman")
-BOT_SKILLS = ("effort-policy", "orca-foreman")
+CLAUDE_SKILLS = ("effort-policy", "orca-foreman", "scope-guard")
+BOT_SKILLS = ("effort-policy", "orca-foreman", "scope-guard")
 
 
 def say(msg: str) -> None:

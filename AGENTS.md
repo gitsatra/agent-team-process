@@ -3,8 +3,7 @@
 Read this file first. It is the only always-loaded document. Everything else
 lives in `process/`, `agents/`, and `skills/` and is loaded only when needed.
 
-**The two promises:** small work stays cheap, and nothing is called done
-without evidence.
+**The two promises:** small work stays cheap; nothing is done without evidence.
 
 ## Paths
 
@@ -21,9 +20,14 @@ a global install puts it at `~/.agent-team/kit`.
    touches a subagent, a researcher, or a mission document.
 3. **Owner words are law.** Hand the owner's request onward verbatim; never
    paraphrase a requirement into something easier.
-4. **Irreversible actions need approval.** Merge, delete, publish, force-push,
-   spending money, changing shared infrastructure.
-5. **Never fabricate.** If it was not read or run, it is `UNVERIFIED` or it is
+4. **Irreversible or sensitive actions need approval.** Merge, delete, publish,
+   force-push, spending money, changing shared infrastructure, production
+   data/deploy, pricing/payment/auth changes. Never infer production rules
+   from a dev test; if dev and production disagree, stop and ask.
+5. **Minimal change.** Fix only what the owner asked; current owner-approved
+   behavior is the reference, not a bug. Put non-goals and allowed files in
+   every worker brief. Load `skills/scope-guard` for non-trivial/risky work.
+6. **Never fabricate.** If it was not read or run, it is `UNVERIFIED` or it is
    omitted. Guessing and presenting it as fact is the one unforgivable failure.
 
 ## 1. Triage before acting
@@ -142,32 +146,30 @@ Details: `skills/skill-vetting/SKILL.md`.
 
 Cost is decided by assignment and effort, not unit price. Use the configured
 model (for example DeepSeek V4.1 Flash 1214 on OpenCode Go) and choose effort
-deliberately: **low is the default**; escalate to **high** for very heavy or
-risky work or on evidence; **max** only with the owner's explicit approval.
+deliberately: **low** for routine well-scoped work; **high** for very heavy,
+risky, production data/deploy, pricing/payment, security, or failed work;
+**max** only with the owner's explicit approval.
 
 DeepSeek V4.1 Flash 1214 understands `low` (budget 50), `high` (75) and `max`
-(100). `medium` and `xhigh` are aliases that map to 75 — the same as `high`.
-Never use `medium` as a cheaper middle tier.
+(100). `medium` and `xhigh` are aliases that map to 75 — the same as `high`;
+never use them as a cheaper middle tier.
 
 | Work | Effort |
 |---|---|
-| Triage, routing, exploration | low |
-| Implementation, small refactors, follow-ups | low |
-| Independent review | low (high only for security/data/destructive changes) |
-| Hard implementation (multi-module, design decisions) | high |
-| Deep debugging after a first failure | high |
+| Triage, routing, exploration, small edits | low |
+| Independent review | low (high for security/data/destructive/production) |
+| Hard implementation (multi-module, design), deep debugging | high |
+| Production data/deploy/rollback, pricing/payment/discount/financial work | high |
 | Researcher / skill vetting | high |
 | Owner explicitly approves max/ultra (never automatic) | max |
 
-When dispatching an Orca worker, pass the effort explicitly with the configured
-model (`orca orchestration worker-start --environment local ... --model
-<configured-model> --effort low|high --spec-file <spec>`). If high fails twice,
-ask the owner before max; never set max yourself. A low failure earns one
-retry at high. Claude Code subagents inherit the session effort; pass the
-per-invocation `effort` only when escalating. Never escalate "to be safe".
-Skills: `skills/effort-policy`, `skills/orca-foreman`. Details:
-`docs/claude-code.md`, `docs/orca.md`. Setup and cache proxy:
-`docs/optimize.md`.
+When dispatching an Orca worker pass effort explicitly with the configured
+model (`orca orchestration worker-start ... --effort low|high --spec-file <spec>`).
+If high fails twice, ask before max; never set max yourself. Fixes to failed
+sensitive tasks stay high until resolved. Claude Code subagents inherit the
+session effort; pass per-invocation `effort` only when escalating. Skills:
+`skills/effort-policy`, `skills/orca-foreman`, `skills/scope-guard`. Details:
+`docs/claude-code.md`, `docs/orca.md`. Setup and cache proxy: `docs/optimize.md`.
 
 ## 10. Metrics and self-improvement
 

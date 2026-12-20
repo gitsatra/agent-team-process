@@ -5,9 +5,9 @@ description: Choose reasoning effort (low/high/max) and model for a task, worker
 
 # Effort policy (DeepSeek V4.1 Flash 1214)
 
-Default every session, bot, worker, subagent, and reviewer to **low**. A strong
-model such as DeepSeek V4.1 Flash 1214 does routine coding and review well at
-low; higher effort is for difficulty, not for comfort.
+Default routine, well-scoped work to **low**. Use **high** for difficult,
+ambiguous, or sensitive work (production data, money/pricing, security,
+destructive changes). Higher effort is for risk and difficulty, not comfort.
 
 ## What the model actually understands
 
@@ -27,25 +27,34 @@ and `max` only when the owner explicitly approves it.
 
 ## Levels
 
-- **low** — default: routine edits, lookups, tests, reports, normal review,
-  small refactors, follow-up fixes, simple worker tasks.
-- **high** — only when at least one is true:
+- **low** — routine, well-scoped work with a clear contract: lookups, docs,
+  small edits, test runs, reports, simple implementation with explicit
+  allowed files and golden examples, normal review.
+- **high** — when at least one is true:
   - the task is very heavy: spans several modules, needs a real architecture
     or design decision, or has a long dependency chain;
+  - production data, databases, channel posts, deployments, restores, or
+    production incident investigation/rollback are involved (even read-only
+    investigation of a production financial bug);
+  - pricing, payments, discounts, billing, financial rules, or owner-approved
+    behavior about money are involved;
+  - security, auth, destructive data changes, migrations, or concurrency are
+    involved;
   - the root cause is unknown and debugging has already failed once;
-  - security, auth, payments, destructive data changes, migrations, or
-    concurrency are involved;
   - a critical change needs independent review beyond the usual check;
   - a low-effort worker failed a check, returned an incomplete result, or
-    failed once on the same task.
+    failed once on the same task;
+  - "fixing" the request could alter existing owner-approved behavior unless
+    verified against the scope-guard intent contract.
 - **max** — **only with the owner's explicit permission** (for example the
   owner says "use max" or "ultra" for this task). If high failed twice and you
   think max is needed, ask the owner first and wait for their answer. The bot
   never sets `max` on its own initiative.
 
-After an escalated fix, go back to low for follow-ups. Announce the chosen
-effort and a one-line reason in the task brief (`Effort: high — cross-module
-migration`).
+Follow-ups return to low only when the escalated risk is gone. Fixes to a
+failed sensitive task (production, money, security, destructive) stay high
+until resolved. Announce the chosen effort and a one-line reason in the task
+brief (`Effort: high — production pricing change`).
 
 ## Orca worker configuration
 
@@ -65,16 +74,21 @@ effort per worker:
 | Task | Effort |
 |---|---|
 | Triage, lookup, small edit, test run, report | low |
-| Normal implementation, refactor, follow-up fix | low |
+| Normal implementation with a clear contract | low |
 | Heavy/complex implementation, design, migration | high |
+| Production data/DB/channel/deploy/restore investigation, change, or rollback | high |
+| Pricing, payment, discount, billing, financial logic, or money-related bug | high |
+| Security/auth/destructive changes | high |
 | Deep debugging after a failed low attempt | high |
 | Low worker failed a check or was incomplete | high (re-run once) |
 | Max / ultra | ask the owner first; use only after explicit approval |
 
 - A worker gets one effort; do not start extra workers or reviewers just to
   get a different effort level.
-- A small follow-up to an existing worker goes to low unless it meets the high
-  criteria.
+- A small follow-up to an existing worker goes to low only if the escalated
+  risk is gone and the high criteria above are not met.
+- The foreman must not approve a production change based only on a dev test or
+  a low-effort investigation; follow `skills/scope-guard`.
 
 ## Claude Code subagents
 

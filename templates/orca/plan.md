@@ -6,6 +6,16 @@ Status: active · updated <date>
 
 > <Exact words from the owner, in the owner's language. Do not paraphrase.>
 
+## Intent contract
+
+- **Goal:** <one plain sentence of what the owner wants true.>
+- **Golden example:** <input → expected output; for money: original price, final price, what is struck through, which fields change.>
+- **In scope:** <minimum change.>
+- **Non-goals (do not touch):** <pricing/payment/auth/unrelated modules/production data/behavior the owner did not ask to change.>
+- **Allowed files / surfaces:** <minimum allowlist; extra file needs foreman approval.>
+- **Invariants & reference truth:** <current owner-approved behavior, production state + backup, existing approved tests.>
+- **Unknowns:** <anything that could change money, data, production, or UX; ask owner before dispatch if it does.>
+
 ## Details and constraints
 
 - <Paths, versions, files, style, data, limits the owner stated.>
@@ -17,9 +27,16 @@ Status: active · updated <date>
 |---|---|---|---|---|---|
 | 1 | <dispatch id / agent> | <atomic deliverable> | <workspace> | <command or artifact> | low |
 
-## Risks
+## Sensitive-change gate (if production, DB, channel, pricing, auth, destructive)
 
-- <Risk — mitigation.>
+- [ ] High effort for investigation + implementation + verification
+- [ ] Read-only pre-state + backup path + 2–3 real before records
+- [ ] Before/after table computed and owner approved exact target values
+- [ ] Minimal allowed-file diff; rollback path known
+
+## Risks and rollback
+
+- <Risk — mitigation; rollback.>
 
 ## Checklist
 

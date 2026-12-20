@@ -41,7 +41,8 @@ py -3 scripts\optimize.py
    (`<!-- token-discipline:begin --> ... <!-- token-discipline:end -->`):
    short answers, narrow reads, bounded tool output, parallel tool calls,
    combined final verification, default-low effort.
-3. **Policy skills**: `skills/effort-policy` and `skills/orca-foreman` linked
+3. **Policy skills**: `skills/effort-policy`, `skills/orca-foreman` and
+   `skills/scope-guard` linked
    into `~/.claude/skills/` and into every Orca bot's `skills/` folder.
 4. **Orca bots** (`~/.orca/bots/*`, when present):
    - appends a managed foreman/effort/concurrency block to each bot's
@@ -132,7 +133,8 @@ When the owner says "set up this machine from `agent-team-process`", do:
      `autoCompactWindow: 200000`, `ENABLE_TOOL_SEARCH: "true"`, and the local
      `ANTHROPIC_BASE_URL`.
    - `~/.orca/bots/*/SOUL.md` contains `<!-- atp-effort-policy:begin -->` and
-     both `effort-policy` and `orca-foreman` skills are installed for each bot.
+     the `effort-policy`, `orca-foreman` and `scope-guard` skills are installed
+     for each bot.
    - On Linux: `systemctl --user list-timers atp-optimize.timer` shows the
      re-apply timer; on other OSes re-run the optimizer after app updates.
    - Restart open Claude Code / Orca chats so they read the new settings.

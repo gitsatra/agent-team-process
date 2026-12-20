@@ -8,7 +8,8 @@ checklist, and handles new owner prompts while workers keep running.
 
 For every folder in `~/.orca/bots/<name>/` that has `bot.json`:
 
-1. **Skills** — `skills/effort-policy` and `skills/orca-foreman` linked into
+1. **Skills** — `skills/effort-policy`, `skills/orca-foreman` and
+   `skills/scope-guard` linked into
    the bot's `skills/` folder (copied on Windows).
 2. **SOUL.md managed block** — `<!-- atp-effort-policy:begin --> ... -->end`
    with the foreman, effort, concurrency and cost rules. `SOUL.md` is
@@ -73,7 +74,9 @@ orca orchestration worker-start --environment local \
    gap), and reports which boxes are checked and anything still `UNVERIFIED`.
 
 Full protocol: `skills/orca-foreman/SKILL.md`. Effort rules:
-`skills/effort-policy/SKILL.md`.
+`skills/effort-policy/SKILL.md`. Intent contracts, non-goals, contradiction
+stops, and the sensitive-change gate (production, DB, channel, pricing,
+auth): `skills/scope-guard/SKILL.md`.
 
 ## Cost rules baked into the bot block
 

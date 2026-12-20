@@ -25,6 +25,9 @@ kept for history).
 - A domain without a worker: route to the researcher **only** if the task is
   recurring or high-bar (see triage).
 - A worker is not a permission slip to spend tokens. Triage decides first.
+- Policy skills apply to every task: `skills/effort-policy`,
+  `skills/orca-foreman`, and `skills/scope-guard` (intent contract, non-goals,
+  sensitive-change gate).
 - Retired workers stay in the table with a reason; deletion loses history.
 - A worker that produces a FAIL review twice in a row goes back to `trial` and
   its checklist is revised.
