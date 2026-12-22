@@ -56,6 +56,15 @@ failed sensitive task (production, money, security, destructive) stay high
 until resolved. Announce the chosen effort and a one-line reason in the task
 brief (`Effort: high — production pricing change`).
 
+## Request efficiency (mandatory)
+
+Low effort is only cheap when execution is efficient. Follow
+`skills/request-efficiency`: batch 3–8 independent tool calls in one turn, use
+Read/Edit tools instead of shell read/edit loops, verify once at the end, and
+stop with a handoff at the request budget (~25 routine / ~40 normal requests).
+Never cut tests or quality to save tokens: every acceptance test and the
+owner's golden example must pass at **low** effort too.
+
 ## Orca worker configuration
 
 The working directory is set by `--worktree`; start a worker only with a

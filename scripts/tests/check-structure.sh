@@ -33,6 +33,7 @@ skills/evidence-verification/SKILL.md
 skills/effort-policy/SKILL.md
 skills/orca-foreman/SKILL.md
 skills/scope-guard/SKILL.md
+skills/request-efficiency/SKILL.md
 skills/code-review/SKILL.md
 skills/skill-vetting/SKILL.md
 claude/settings.template.json

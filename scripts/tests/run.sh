@@ -612,10 +612,13 @@ for k in ("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE","CLAUDE_CODE_DISABLE_1M_CONTEXT","CL
     assert k not in e, k
 PY
   assert_contains "token-discipline:begin" "$(cat "$d/.claude/CLAUDE.md")" || return 1
+  assert_contains "Batch 3–8 independent tool calls" "$(cat "$d/.claude/CLAUDE.md")" || return 1
+  assert_contains "request-efficiency" "$(cat "$d/.claude/CLAUDE.md")" || return 1
   assert_file "$d/.claude/settings.json.bak-atp-"* 2>/dev/null || ls "$d/.claude"/settings.json.bak-atp-* >/dev/null 2>&1 || { fail "missing settings backup"; return 1; }
   [ -e "$d/.claude/skills/effort-policy/SKILL.md" ] || { fail "effort-policy skill not installed"; return 1; }
   [ -e "$d/.claude/skills/orca-foreman/SKILL.md" ] || { fail "orca-foreman skill not installed"; return 1; }
   [ -e "$d/.claude/skills/scope-guard/SKILL.md" ] || { fail "scope-guard skill not installed"; return 1; }
+  [ -e "$d/.claude/skills/request-efficiency/SKILL.md" ] || { fail "request-efficiency skill not installed"; return 1; }
   # second run must not change settings and must stay exit 0
   local before after
   before=$(cat "$d/.claude/settings.json")
@@ -673,10 +676,13 @@ FAKECLI
   assert_contains "Intent and scope guard" "$(cat "$bot/SOUL.md")" || return 1
   assert_contains "Sensitive changes" "$(cat "$bot/SOUL.md")" || return 1
   assert_contains "dev/test result never defines production rules" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "Request efficiency and quality" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "batch 3–8 independent tool calls" "$(cat "$bot/SOUL.md")" || return 1
   if grep -q 'OLD POLICY' "$bot/SOUL.md"; then fail "old managed block was not replaced"; return 1; fi
   [ -e "$bot/skills/effort-policy/SKILL.md" ] || { fail "bot effort-policy skill not installed"; return 1; }
   [ -e "$bot/skills/orca-foreman/SKILL.md" ] || { fail "bot orca-foreman skill not installed"; return 1; }
   [ -e "$bot/skills/scope-guard/SKILL.md" ] || { fail "bot scope-guard skill not installed"; return 1; }
+  [ -e "$bot/skills/request-efficiency/SKILL.md" ] || { fail "bot request-efficiency skill not installed"; return 1; }
   assert_contains "bot set --bot Demo --effort low --json" "$(cat "$log")" || return 1
   [ ! -e "$d/.config/systemd/user/atp-optimize.timer" ] || { fail "timer must not be installed for a staging home"; return 1; }
 

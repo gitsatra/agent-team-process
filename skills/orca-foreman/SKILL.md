@@ -74,6 +74,10 @@ Workers do not see your chat or the owner prompt. Each brief must contain:
   changes money/production, context compaction, needing an unlisted file);
 - one coherent task that fits one context window; split large work instead of
   running one worker through repeated compactions;
+- execution budget and efficiency: batch 3–8 independent tool calls per turn,
+  use Read/Edit tools (never shell read/edit loops or heredoc rewrites), verify
+  once at the end, stop and report a handoff at ~40 requests or ~140k context
+  or after two failures on the same error; all tests must pass at low effort;
 - done-criteria and the exact check/evidence to run, including the owner's
   golden example;
 - `Effort: low|high` and a one-line reason;
@@ -163,3 +167,5 @@ When a worker reports `worker_done`:
 - Poll, watch, or read through worker terminals; Orca wakes you.
 - Repeat a worker's whole job yourself or run extra reviewers/workers without
   a named reason.
+- Let a worker loop through one tiny shell read/edit command per turn, poll
+  logs, or burn past the request budget instead of stopping with a handoff.

@@ -8,9 +8,9 @@ checklist, and handles new owner prompts while workers keep running.
 
 For every folder in `~/.orca/bots/<name>/` that has `bot.json`:
 
-1. **Skills** — `skills/effort-policy`, `skills/orca-foreman` and
-   `skills/scope-guard` linked into
-   the bot's `skills/` folder (copied on Windows).
+1. **Skills** — `skills/effort-policy`, `skills/orca-foreman`,
+   `skills/scope-guard` and `skills/request-efficiency` linked into the bot's
+   `skills/` folder (copied on Windows).
 2. **SOUL.md managed block** — `<!-- atp-effort-policy:begin --> ... -->end`
    with the foreman, effort, concurrency and cost rules. `SOUL.md` is
    owner-owned; Orca rewrites `AGENTS.md` and `CLAUDE.md`, not `SOUL.md`, so
@@ -58,7 +58,11 @@ orca orchestration worker-start --environment local \
    proves it. Every plan ends with that checklist.
 2. **Self-contained worker briefs.** Workers do not see the bot chat, so each
    brief repeats the goal, relevant owner words verbatim, paths, constraints,
-   done-criteria, effort and required evidence.
+   request budget/efficiency rules, done-criteria, effort and required
+   evidence. Each brief tells the worker to batch independent tool calls, use
+   Read/Edit instead of shell read/edit loops, verify once at the end, and stop
+   with a handoff at ~40 requests or ~140k context or after two failures on the
+   same error.
 3. **Parallel dispatch.** Independent workers start from one shell command,
    each with `--spec-file` (up to about 4 at once). Then the bot ends its turn;
    Orca wakes it when workers report or users write.
@@ -76,7 +80,8 @@ orca orchestration worker-start --environment local \
 Full protocol: `skills/orca-foreman/SKILL.md`. Effort rules:
 `skills/effort-policy/SKILL.md`. Intent contracts, non-goals, contradiction
 stops, and the sensitive-change gate (production, DB, channel, pricing,
-auth): `skills/scope-guard/SKILL.md`.
+auth): `skills/scope-guard/SKILL.md`. Request-count reduction without lower
+quality: `skills/request-efficiency/SKILL.md`.
 
 ## Cost rules baked into the bot block
 
@@ -86,6 +91,9 @@ auth): `skills/scope-guard/SKILL.md`.
 - Keep replies short; delegate once with a complete brief; do not redo a
   worker's job.
 - Re-run checks only for a gap or contradiction.
+- Batch independent tool calls (3–8 per turn), use Read/Edit tools, verify once
+  at the end, and stop at the request budget with a handoff. Low effort must
+  still pass every test.
 - `max` requires explicit owner approval.
 
 ## Surviving updates and persistence

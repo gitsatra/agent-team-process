@@ -41,9 +41,11 @@ py -3 scripts\optimize.py
    (`<!-- token-discipline:begin --> ... <!-- token-discipline:end -->`):
    short answers, narrow reads, bounded tool output, parallel tool calls,
    combined final verification, default-low effort.
-3. **Policy skills**: `skills/effort-policy`, `skills/orca-foreman` and
-   `skills/scope-guard` linked
-   into `~/.claude/skills/` and into every Orca bot's `skills/` folder.
+3. **Policy skills**: `skills/effort-policy`, `skills/orca-foreman`,
+   `skills/scope-guard` and `skills/request-efficiency` linked into
+   `~/.claude/skills/` and into every Orca bot's `skills/` folder. The
+   request-efficiency skill encodes the request budget, tool batching, Read/
+   Edit-only rule and one-time verification rules.
 4. **Orca bots** (`~/.orca/bots/*`, when present):
    - appends a managed foreman/effort/concurrency block to each bot's
      `SOUL.md` (Orca owns `AGENTS.md`/`CLAUDE.md`, so the policy lives in
@@ -94,6 +96,39 @@ py -3 scripts\optimize.py
    after major app updates. Disable with `--no-timer` or
    `systemctl --user disable --now atp-optimize.timer`.
 
+## Request-count optimization and context-mode evaluation
+
+Recent SPD worker transcripts (20–22 Dec, after scope-guard) showed the main
+request-count driver was execution style, not the proxy: in the largest worker
+session 437 of 568 Bash calls were one-off `sed`/`grep`/`head`/`cat` reads and
+only 38% of requests batched multiple tool calls. The policy therefore now
+requires: batch 3–8 independent tool calls per turn, use Read/Edit tools
+instead of shell read/edit loops, verify once at the end, no sleep/poll loops,
+and stop with a handoff at ~40 requests or ~140k context or after two failures
+on the same error. Quality gates are unchanged: all acceptance tests and the
+golden example must pass at low effort.
+
+Low-effort benchmark on the harness task (12 public + 7 hidden tests, low
+effort, DeepSeek V4.1 Flash 1214, 22 Dec 2026) measured the policy change:
+before it: 10 API requests, 194,560 cache-read tokens, 3,569 output tokens,
+estimated cost $0.00517, score 100. After two runs with the new policy:
+6–7 API requests (median 6.5, −35%), 110–132k cache-read tokens,
+2,735–3,272 output tokens, $0.00479–$0.00498, score 100 both runs (all 19
+tests passed). Single-day observation, not a general guarantee; monitor the
+next worker sessions.
+
+**Context Mode (mksglu/context-mode, v2.2.23) trial — not enabled by default.**
+It was tested on the low-effort DeepSeek V4.1 Flash 1214 harness benchmark
+(12 public + 7 hidden tests) before/after install with Node 24.24.0:
+both runs scored 100 with all tests passing, and both took 10 model requests,
+but Context Mode raised cache-read tokens 194,560 → 201,728 (+3.7%), uncached
+input 25,872 → 27,411 (+5.9%), output 3,569 → 4,075 (+14.2%), estimated cost
+$0.00517 → $0.00554 (+7.2%). It did cut the largest raw tool output
+(2.24 MB → 6.7 KB), but `BASH_MAX_OUTPUT_LENGTH=12000` already capped that in
+the baseline, while Context Mode's forced Read/Edit flow and MCP instructions
+added tokens/requests. The plugin was disabled/uninstalled. It needs Node
+>=24.15.0; revisit only for log-heavy tasks with a measured A/B win.
+
 ## Useful flags
 
 | Flag | Effect |
@@ -133,8 +168,8 @@ When the owner says "set up this machine from `agent-team-process`", do:
      `autoCompactWindow: 200000`, `ENABLE_TOOL_SEARCH: "true"`, and the local
      `ANTHROPIC_BASE_URL`.
    - `~/.orca/bots/*/SOUL.md` contains `<!-- atp-effort-policy:begin -->` and
-     the `effort-policy`, `orca-foreman` and `scope-guard` skills are installed
-     for each bot.
+     the `effort-policy`, `orca-foreman`, `scope-guard` and
+     `request-efficiency` skills are installed for each bot.
    - On Linux: `systemctl --user list-timers atp-optimize.timer` shows the
      re-apply timer; on other OSes re-run the optimizer after app updates.
    - Restart open Claude Code / Orca chats so they read the new settings.

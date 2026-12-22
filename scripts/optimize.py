@@ -8,10 +8,10 @@ Windows. What it applies:
     output caps, background-noise switches, ENABLE_TOOL_SEARCH, and (optional)
     routing through the local permafrost cache proxy.
   * Claude Code CLAUDE.md: the managed token-discipline block.
-  * Claude Code skills: effort-policy, orca-foreman and scope-guard linked into ~/.claude.
-  * Orca bots (when ~/.orca/bots exists): effort-policy, orca-foreman and
-    scope-guard skills, a managed foreman/scope/effort/concurrency block in
-    SOUL.md (owner-owned, so Orca updates do not overwrite it), and
+  * Claude Code skills: effort-policy, orca-foreman, scope-guard and request-efficiency linked into ~/.claude.
+  * Orca bots (when ~/.orca/bots exists): effort-policy, orca-foreman,
+    scope-guard and request-efficiency skills, a managed
+    foreman/scope/efficiency/effort/concurrency block in SOUL.md (owner-owned, so Orca updates do not overwrite it), and
     `bot set --effort low` when the Orca CLI is found.
   * Permafrost cache proxy: copies the vendored proxy to ~/.agent-team,
     installs a Linux systemd user unit when available, and registers a
@@ -47,14 +47,16 @@ SOUL_BEGIN = "<!-- atp-effort-policy:begin -->"
 SOUL_END = "<!-- atp-effort-policy:end -->"
 
 TOKEN_BLOCK = f"""{TOKEN_BEGIN}
-## Token discipline (cost-optimized)
+## Token and request discipline (cost-optimized)
 - Auto-compact window is 200k tokens. Write the compact handoff note by ~140k tokens and finish the step cleanly.
+- Request budget: every assistant tool round-trip is a paid request. Routine work target <=25 requests, normal <=40; at 40 requests or ~140k context stop and report a concrete handoff. Load skill `request-efficiency`.
+- Batch 3–8 independent tool calls (Read, Grep, Edit, Bash) in ONE assistant turn; chain calls only when the next depends on the previous output.
+- Inspect code with the Read tool (offset/limit) and a single batched `rg -n`/shell command; never one `sed`/`grep`/`head`/`cat`/`ls` per turn. Cap shell output with head/tail/grep (~200 lines); never dump whole files or logs.
+- Edit files with Edit/Write tools only — never python/sed/cat heredoc rewrites. Do not re-read unchanged files.
+- Verify once: targeted tests while fixing, ONE full-suite command + evidence at the end; never rerun passing checks. Run git status/diff once before reporting, not after every edit. No sleep/poll loops; if the same error fails twice, stop and report with evidence.
 - Keep answers short: no summary of work, no restating files, logs, or plans unless asked.
-- Read narrowly: use rg, sed -n 'A,Bp', head, or tail. Never cat or dump whole large files, logs, or test output; pipe command output through head/tail/grep and keep it under ~200 lines.
-- Batch independent reads and shell checks as parallel tool calls in ONE turn. At the end, combine final tests, report generation, and verification into one command instead of separate ceremonial steps.
-- Do not re-read files already in context unless they changed. Prefer Edit over Write, and edit only the changed hunks.
 - Fix only the requested scope; never change pricing/payment/auth/production data or owner-approved behavior without explicit owner approval. Load skill `scope-guard` for production/money/risky work.
-- Subagents: genuinely independent/parallel or fresh risk review only. Default low effort; escalate to high for hard, sensitive, or failed tasks; never set max without the owner's explicit approval (medium equals high on DeepSeek 1214).
+- Subagents: genuinely independent/parallel or fresh risk review only. Default low effort; escalate to high for hard, sensitive, or failed tasks; never set max without the owner's explicit approval (medium equals high on DeepSeek 1214). Low effort must still pass every test and the golden example.
 - Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction. After any compaction, re-read the owner's words, non-goals, and allowed files before editing; if a sensitive task already compacted, stop and report for a fresh worker.
 - Use /clear or a fresh chat when switching to an unrelated task.
 - Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
@@ -77,6 +79,11 @@ You are the foreman: understand the owner's exact intent, plan the minimum chang
 - Before changing production: read-only backup + 2–3 real before values, explicit expected after table, owner approval of exact target values/scope, minimal file/path diff, rollback path. Never deploy the whole dirty tree.
 - If any observed number differs from expectation (including "unchanged" when change was expected), treat it as a contradiction and stop before reporting done.
 
+### Request efficiency and quality (load skill `request-efficiency`)
+- Every tool round-trip is a paid request and quota is finite. Reduce requests without reducing quality: workers batch 3–8 independent tool calls per turn, use Read/Edit tools (never shell read/edit loops or heredoc rewrites), verify once at the end, and stop with a handoff at ~40 requests or ~140k context or after 2 failed attempts on the same error.
+- Include the request budget and efficiency rules in every worker brief; split work that would exceed it instead of letting one worker run hundreds of requests or repeated compactions.
+- Do not spawn extra workers/reviewers, poll, or re-run passing checks. Low effort must pass every acceptance test and the golden example; if a low worker fails, use the effort-policy escalation instead of accepting weaker output.
+
 ### Effort (DeepSeek V4.1 Flash 1214)
 - Default low only for routine, well-scoped work. Tiers: low = budget 50, high = 75, max = 100. Never use medium or xhigh as a middle tier: they equal high (75).
 - Start workers with the configured model and an explicit effort: `orca orchestration worker-start --environment local --worktree <selector> --agent claude --model <configured-model> --effort low --spec-file <spec> --json`.
@@ -86,7 +93,7 @@ You are the foreman: understand the owner's exact intent, plan the minimum chang
 
 ### Planning and checklist
 - For substantial work, write a plan first at `.agent/plans/<slug>.md`: quote the owner's request verbatim, fill the intent contract (golden example, non-goals, allowed files, invariants, unknowns), list work packages, risks/rollback, and END with `## Checklist` containing `- [ ]` items, each with the evidence that proves it. Keep the plan updated.
-- Worker briefs are self-contained: goal, owner words verbatim, intent contract, workspace, constraints/non-goals, allowed files, done-criteria, effort + reason, and required evidence. Workers do not see this chat.
+- Worker briefs are self-contained: goal, owner words verbatim, intent contract, workspace, constraints/non-goals, allowed files, request budget/efficiency rules, done-criteria, effort + reason, and required evidence. Workers do not see this chat.
 - Start independent workers in parallel from one shell command (up to about 4), each with its own spec file; then end your turn.
 - When workers report, verify each checklist item against their evidence: golden example exact numbers, diff only in allowed files, invariants unchanged. Re-run checks only for a gap or contradiction. Treat unexpected numbers, dev/prod conflicts, and passing tests that fail the owner's example as contradictions and stop. Load skill `orca-foreman` for the full protocol.
 
@@ -97,11 +104,11 @@ You are the foreman: understand the owner's exact intent, plan the minimum chang
 - Status question: answer from existing state once; never poll, sleep, run watch loops, or read worker terminals. Orca wakes you on reports and questions.
 
 ### Cost
-- Keep replies short, delegate once with a complete brief, and don't duplicate a worker's job. Skills: `effort-policy`, `orca-foreman`, `scope-guard`.
+- Keep replies short, delegate once with a complete brief, and don't duplicate a worker's job. Skills: `effort-policy`, `orca-foreman`, `scope-guard`, `request-efficiency`.
 {SOUL_END}"""
 
-CLAUDE_SKILLS = ("effort-policy", "orca-foreman", "scope-guard")
-BOT_SKILLS = ("effort-policy", "orca-foreman", "scope-guard")
+CLAUDE_SKILLS = ("effort-policy", "orca-foreman", "scope-guard", "request-efficiency")
+BOT_SKILLS = ("effort-policy", "orca-foreman", "scope-guard", "request-efficiency")
 
 
 def say(msg: str) -> None:

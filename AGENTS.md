@@ -144,15 +144,11 @@ Details: `skills/skill-vetting/SKILL.md`.
 
 ## 9. Effort and model routing
 
-Cost is decided by assignment and effort, not unit price. Use the configured
-model (for example DeepSeek V4.1 Flash 1214 on OpenCode Go) and choose effort
-deliberately: **low** for routine well-scoped work; **high** for very heavy,
-risky, production data/deploy, pricing/payment, security, or failed work;
-**max** only with the owner's explicit approval.
-
-DeepSeek V4.1 Flash 1214 understands `low` (budget 50), `high` (75) and `max`
-(100). `medium` and `xhigh` are aliases that map to 75 — the same as `high`;
-never use them as a cheaper middle tier.
+Cost is decided by assignment and effort. Use the configured model (e.g.
+DeepSeek V4.1 Flash 1214 on OpenCode Go): **low** (budget 50) for routine
+well-scoped work; **high** (75) for very heavy, risky, production/money,
+security, or failed work; **max** (100) only with owner approval. `medium`
+and `xhigh` are aliases for 75 (= `high`); never treat them as cheaper.
 
 | Work | Effort |
 |---|---|
@@ -167,9 +163,13 @@ When dispatching an Orca worker pass effort explicitly with the configured
 model (`orca orchestration worker-start ... --effort low|high --spec-file <spec>`).
 If high fails twice, ask before max; never set max yourself. Fixes to failed
 sensitive tasks stay high until resolved. Claude Code subagents inherit the
-session effort; pass per-invocation `effort` only when escalating. Skills:
-`skills/effort-policy`, `skills/orca-foreman`, `skills/scope-guard`. Details:
-`docs/claude-code.md`, `docs/orca.md`. Setup and cache proxy: `docs/optimize.md`.
+session effort; pass per-invocation `effort` only when escalating. Request
+budget: batch 3–8 independent tool calls per turn, use Read/Edit not shell
+read/edit loops, verify once, stop with a handoff at ~40 requests / ~140k
+context; low effort must still pass every test. Skills: `skills/effort-policy`,
+`skills/orca-foreman`, `skills/scope-guard`, `skills/request-efficiency`.
+Details: `docs/claude-code.md`, `docs/orca.md`. Setup/cache:
+`docs/optimize.md`.
 
 ## 10. Metrics and self-improvement
 

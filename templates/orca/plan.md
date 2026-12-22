@@ -20,6 +20,10 @@ Status: active · updated <date>
 
 - <Paths, versions, files, style, data, limits the owner stated.>
 - <Anything a worker must know but would not see from the chat.>
+- Request budget: each worker targets <=25 requests (normal <=40); batch
+  independent tool calls, verify once at the end, and stop with a handoff at
+  40 requests / ~140k context or after two failures on the same error. All
+  acceptance tests must pass at low effort.
 
 ## Work packages
 
