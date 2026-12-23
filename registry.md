@@ -10,7 +10,7 @@ kept for history).
 
 | Domain | Worker | Skills | Status | Evidence required |
 |---|---|---|---|---|
-| UI/UX | `agents/ui-ux.md` | `skills/domains/ui-ux`, `skills/code-review` | trial | screenshots, a11y output |
+| UI/UX | `agents/ui-ux.md` | `skills/domains/ui-ux`, `skills/ui-visual-quality`, `skills/code-review` | trial | screenshots + dev preview, a11y output |
 | API design | `agents/api.md` | `skills/domains/api`, `skills/code-review` | trial | contract tests, example I/O |
 | Data | `agents/data.md` | `skills/domains/data` | trial | migration run, query plan |
 | Security | `agents/security.md` | `skills/domains/security` | trial | audit output, `path:line` |
@@ -27,8 +27,9 @@ kept for history).
 - A worker is not a permission slip to spend tokens. Triage decides first.
 - Policy skills apply to every task: `skills/effort-policy`,
   `skills/orca-foreman`, `skills/scope-guard` (intent contract, non-goals,
-  sensitive-change gate), and `skills/request-efficiency` (fewer requests
-  without lower quality).
+  sensitive-change gate), `skills/request-efficiency` (fewer requests
+  without lower quality), `skills/bot-continuity` (long-lived Orca chat state)
+  and `skills/ui-visual-quality` (clean UI/Telegram delivery and dev preview).
 - Retired workers stay in the table with a reason; deletion loses history.
 - A worker that produces a FAIL review twice in a row goes back to `trial` and
   its checklist is revised.

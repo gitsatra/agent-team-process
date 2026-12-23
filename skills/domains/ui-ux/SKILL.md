@@ -19,7 +19,9 @@ Any change to a screen, component, interaction, or visual state.
 4. Check keyboard path, focus, labels, contrast.
 5. Check breakpoints and long/RTL text.
 6. Capture evidence: before/after screenshots, a11y output, viewport list.
-7. Request independent review.
+7. Request independent review. For Telegram bots, replies, product/channel
+   posts and any user-visible message layout, also load
+   `skills/ui-visual-quality` (RTL, clickable links, spacing, real dev preview).
 
 ## Evidence required
 

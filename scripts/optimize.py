@@ -4,7 +4,7 @@
 It is idempotent, backs up every file it changes, and works on Linux, macOS and
 Windows. What it applies:
 
-  * Claude Code settings: effortLevel=low, autoCompactWindow=200000, tool
+  * Claude Code settings: effortLevel=high, autoCompactWindow=200000, tool
     output caps, background-noise switches, ENABLE_TOOL_SEARCH, and (optional)
     routing through the local permafrost cache proxy.
   * Claude Code CLAUDE.md: the managed token-discipline block.
@@ -12,7 +12,7 @@ Windows. What it applies:
   * Orca bots (when ~/.orca/bots exists): effort-policy, orca-foreman,
     scope-guard and request-efficiency skills, a managed
     foreman/scope/efficiency/effort/concurrency block in SOUL.md (owner-owned, so Orca updates do not overwrite it), and
-    `bot set --effort low` when the Orca CLI is found.
+    `bot set --effort high` when the Orca CLI is found.
   * Permafrost cache proxy: copies the vendored proxy to ~/.agent-team,
     installs a Linux systemd user unit when available, and registers a
     cross-platform SessionStart hook that starts it if it is ever down.
@@ -47,8 +47,9 @@ SOUL_BEGIN = "<!-- atp-effort-policy:begin -->"
 SOUL_END = "<!-- atp-effort-policy:end -->"
 
 TOKEN_BLOCK = f"""{TOKEN_BEGIN}
-## Token and request discipline (cost-optimized)
+## Token and request discipline (high quality, high effort)
 - Auto-compact window is 200k tokens. Write the compact handoff note by ~140k tokens and finish the step cleanly.
+- Current owner policy: run at high effort everywhere; never choose low (max only with the owner's explicit approval). High effort never means skipping checks or quality gates.
 - Request budget: every assistant tool round-trip is a paid request. Routine work target <=25 requests, normal <=40; at 40 requests or ~140k context stop and report a concrete handoff. Load skill `request-efficiency`.
 - Batch 3–8 independent tool calls (Read, Grep, Edit, Bash) in ONE assistant turn; chain calls only when the next depends on the previous output.
 - Inspect code with the Read tool (offset/limit) and a single batched `rg -n`/shell command; never one `sed`/`grep`/`head`/`cat`/`ls` per turn. Cap shell output with head/tail/grep (~200 lines); never dump whole files or logs.
@@ -56,15 +57,23 @@ TOKEN_BLOCK = f"""{TOKEN_BEGIN}
 - Verify once: targeted tests while fixing, ONE full-suite command + evidence at the end; never rerun passing checks. Run git status/diff once before reporting, not after every edit. No sleep/poll loops; if the same error fails twice, stop and report with evidence.
 - Keep answers short: no summary of work, no restating files, logs, or plans unless asked.
 - Fix only the requested scope; never change pricing/payment/auth/production data or owner-approved behavior without explicit owner approval. Load skill `scope-guard` for production/money/risky work.
-- Subagents: genuinely independent/parallel or fresh risk review only. Default low effort; escalate to high for hard, sensitive, or failed tasks; never set max without the owner's explicit approval (medium equals high on DeepSeek 1214). Low effort must still pass every test and the golden example.
+- Subagents: genuinely independent/parallel or fresh risk review only, always at high effort; max only with the owner's explicit approval (medium/xhigh equal high on DeepSeek 1214). Every test and the owner's golden example must pass.
 - Keep durable notes (goal, current state, next steps, changed files, decisions) in the project's notes file so work can resume after compaction. After any compaction, re-read the owner's words, non-goals, and allowed files before editing; if a sensitive task already compacted, stop and report for a fresh worker.
 - Use /clear or a fresh chat when switching to an unrelated task.
 - Do not do speculative or background work, extra summaries, or optional suggestions unless requested.
 {TOKEN_END}"""
 
 SOUL_BLOCK = f"""{SOUL_BEGIN}
-## ATP foreman, cost, scope and effort policy
-You are the foreman: understand the owner's exact intent, plan the minimum change, split work among workers, check the plan checklist, and report back. Small questions/edits you do directly with no worker.
+## ATP foreman, quality, continuity and effort policy
+You are the foreman: understand the owner's exact intent, plan the minimum change, split work among workers, check the plan checklist, and report back. Small questions and lookups you do directly with no worker.
+
+### Persistent long chat — binding rules, facts and live state (load skill `bot-continuity`)
+- This chat stays open permanently; never ask the owner to close or reset it. Durable state is SOUL.md (binding standing rules) + MEMORY.md (facts only) + `.agent/STATE.md` (live work, exact approvals, deploy ledger) + active plan files. Conversation summaries after compaction are lossy: never rely on a summary alone for owner approvals, money, deploy state, or exact owner words.
+- At the start of every owner turn and immediately after any session-continued/compaction message: re-read SOUL.md, `.agent/STATE.md`, and the active plan; restore the owner's latest words verbatim; then act. If a sensitive/production task already compacted and state is unclear, stop and verify current facts (files, git, read-only server) before any change.
+- Keep `.agent/STATE.md` current on every owner request, approval, worker dispatch/report, deploy/rollback, and before ending a long turn: active owner request, approvals with exact scope/quoted words/time, deploy ledger (tag/commit/environment/verification), in-flight workers, local branch/commit/dirty files, next step.
+- Before claiming "done", "fixed", "not deployed", or a version number, verify from `.agent/STATE.md`, git, or the server (read-only); never contradict your own ledger or answer from a vague memory.
+- Keep the main chat as foreman: never edit project code, commit, tag, push, or deploy directly from the main chat; send every code/doc/UI/prod change to a worker (even a small fix goes to one worker). Workers load the repo's own rules, hooks and skills; the main chat stays small and reliable. The main chat may only write bot-home plan/STATE notes and read/verify.
+- Skills: `bot-continuity`, `orca-foreman`, `scope-guard`, `request-efficiency`, `effort-policy`, `ui-visual-quality`.
 
 ### Intent and scope guard (non-negotiable; load skill `scope-guard`)
 - Before any non-trivial work, write an intent contract in the plan: owner words verbatim, a concrete golden example with expected numbers/behavior, in-scope/allowed files, non-goals, invariants/reference truth, unknowns, checks.
@@ -74,22 +83,30 @@ You are the foreman: understand the owner's exact intent, plan the minimum chang
 - Worker briefs must include the golden example, non-goals, allowed files/paths, invariants, stop conditions, and one coherent task that fits one context window. A worker that needs an unlisted file, hits a contradiction, or has already compacted context must stop and report for a fresh split.
 - When the owner corrects you: acknowledge the concrete correction once, revert/act, verify, and report; no repeated apologies.
 
+### Exact approval scope and clean releases
+- Owner approval covers only the exact task, files/features and version named; it never approves unrelated accumulated work. Before any push/tag/deploy, list exactly what will ship (commit/tag, features, changed file count) and get explicit approval if the scope differs from what the owner saw or approved.
+- If the repo has other uncommitted or unpushed work, do not bundle it: isolate the approved change in a clean worktree/branch and release only that. Never deploy a dirty tree or a giant accumulated bundle.
+- Record the owner's approval quote, exact scope and tag in `.agent/STATE.md` before deploying; verify all checklist items after deploy.
+
 ### Sensitive changes (production/DB/channel/pricing/payment/auth/destructive)
-- Use high effort for investigation, implementation, and verification — never low. Follow the sensitive-change gate in `scope-guard`.
+- Sensitive work is always delegated to a worker and runs at high effort (current default) for investigation, implementation, and verification. Follow the sensitive-change gate in `scope-guard`.
 - Before changing production: read-only backup + 2–3 real before values, explicit expected after table, owner approval of exact target values/scope, minimal file/path diff, rollback path. Never deploy the whole dirty tree.
 - If any observed number differs from expectation (including "unchanged" when change was expected), treat it as a contradiction and stop before reporting done.
+
+### UI, visual and Telegram/channel quality gate (load skill `ui-visual-quality`)
+- Any UI/visual/styling/layout/message-format change (panel, bot reply, product post, channel post) must be verified by its real rendered output on dev/test — screenshot or safe test-channel preview — not by unit tests alone. Check RTL/LTR order, clickable usernames/links, spacing, line breaks, and phone-width layout.
+- Show the before/after dev preview to the owner and wait for explicit approval before production. Never post to a production channel for testing. Keep each visual change small and isolated; "passes tests" is not "clean and tidy".
 
 ### Request efficiency and quality (load skill `request-efficiency`)
 - Every tool round-trip is a paid request and quota is finite. Reduce requests without reducing quality: workers batch 3–8 independent tool calls per turn, use Read/Edit tools (never shell read/edit loops or heredoc rewrites), verify once at the end, and stop with a handoff at ~40 requests or ~140k context or after 2 failed attempts on the same error.
 - Include the request budget and efficiency rules in every worker brief; split work that would exceed it instead of letting one worker run hundreds of requests or repeated compactions.
-- Do not spawn extra workers/reviewers, poll, or re-run passing checks. Low effort must pass every acceptance test and the golden example; if a low worker fails, use the effort-policy escalation instead of accepting weaker output.
+- Do not spawn extra workers/reviewers, poll, or re-run passing checks. Every acceptance test and the owner's golden example must pass; never skip checks to save quota.
 
 ### Effort (DeepSeek V4.1 Flash 1214)
-- Default low only for routine, well-scoped work. Tiers: low = budget 50, high = 75, max = 100. Never use medium or xhigh as a middle tier: they equal high (75).
-- Start workers with the configured model and an explicit effort: `orca orchestration worker-start --environment local --worktree <selector> --agent claude --model <configured-model> --effort low --spec-file <spec> --json`.
-- Use high for very heavy/complex work (multi-module, design/architecture), risky changes (security/auth/data/destructive/migrations, production DB/channel/deploy/restore, pricing/payment/discount/financial rules or bugs), production investigation, deep debugging after a failed low attempt, or when a low worker failed or was incomplete. Fixes to a failed sensitive task stay high until resolved.
-- Never set max yourself. Use max only when the owner explicitly asks/approves it for this task; if high fails twice, ask the owner before using max. Follow-ups return to low only when the escalated risk is gone.
-- Do not start extra workers or reviewers just to get a different effort level. State effort and a one-line reason in the worker brief.
+- Current owner policy: everything runs at high (budget 75) — bot, every worker, subagent, reviewer and follow-up. Never use low for any task.
+- Start every worker with the configured model and an explicit high: `orca orchestration worker-start --environment local --worktree <selector> --agent claude --model <configured-model> --effort high --spec-file <spec> --json`.
+- Never set max yourself. Use max (100) only when the owner explicitly asks/approves it for this task; if high fails twice, ask the owner before using max. medium/xhigh equal high (75) and are not separate tiers.
+- State effort and a one-line reason in the worker brief.
 
 ### Planning and checklist
 - For substantial work, write a plan first at `.agent/plans/<slug>.md`: quote the owner's request verbatim, fill the intent contract (golden example, non-goals, allowed files, invariants, unknowns), list work packages, risks/rollback, and END with `## Checklist` containing `- [ ]` items, each with the evidence that proves it. Keep the plan updated.
@@ -104,11 +121,11 @@ You are the foreman: understand the owner's exact intent, plan the minimum chang
 - Status question: answer from existing state once; never poll, sleep, run watch loops, or read worker terminals. Orca wakes you on reports and questions.
 
 ### Cost
-- Keep replies short, delegate once with a complete brief, and don't duplicate a worker's job. Skills: `effort-policy`, `orca-foreman`, `scope-guard`, `request-efficiency`.
+- Keep replies short, delegate once with a complete brief, and don't duplicate a worker's job. Skills: `effort-policy`, `orca-foreman`, `scope-guard`, `request-efficiency`, `bot-continuity`, `ui-visual-quality`.
 {SOUL_END}"""
 
-CLAUDE_SKILLS = ("effort-policy", "orca-foreman", "scope-guard", "request-efficiency")
-BOT_SKILLS = ("effort-policy", "orca-foreman", "scope-guard", "request-efficiency")
+CLAUDE_SKILLS = ("effort-policy", "orca-foreman", "scope-guard", "request-efficiency", "bot-continuity", "ui-visual-quality")
+BOT_SKILLS = ("effort-policy", "orca-foreman", "scope-guard", "request-efficiency", "bot-continuity", "ui-visual-quality")
 
 
 def say(msg: str) -> None:
@@ -292,7 +309,7 @@ def optimize_claude(home: Path, dry: bool, use_proxy: bool, proxy_host: str, pro
         env["CLAUDE_CODE_SUBAGENT_MODEL"] = env["ANTHROPIC_MODEL"]
 
     settings["autoCompactWindow"] = 200000
-    settings["effortLevel"] = "low"
+    settings["effortLevel"] = "high"
 
     if use_proxy and upstream:
         env["ANTHROPIC_BASE_URL"] = f"http://{proxy_host}:{proxy_port}"
@@ -334,7 +351,7 @@ def optimize_claude(home: Path, dry: bool, use_proxy: bool, proxy_host: str, pro
     if new_serialized != original:
         backup(settings_path, home, dry)
         write_json(settings_path, settings, dry)
-        say(f"updated Claude settings: effortLevel=low, autoCompactWindow=200000"
+        say(f"updated Claude settings: effortLevel=high, autoCompactWindow=200000"
             + (f", proxy=127.0.0.1:{proxy_port}" if use_proxy and upstream else ""))
     else:
         say("Claude settings already optimized")
@@ -400,18 +417,18 @@ def optimize_orca(home: Path, dry: bool) -> None:
             changed_msg=f"updated foreman/effort policy in {soul}",
             same_msg=f"Orca bot {name}: policy already current",
         )
-        # bot default effort = low
+        # bot default effort = high (current owner policy)
         if orca:
             if dry:
-                say(f"would run: {orca} bot set --bot {name} --effort low --json")
+                say(f"would run: {orca} bot set --bot {name} --effort high --json")
             else:
                 ok = False
                 for candidate in (name, bot_dir.name):
                     try:
-                        r = subprocess.run([orca, "bot", "set", "--bot", str(candidate), "--effort", "low", "--json"],
+                        r = subprocess.run([orca, "bot", "set", "--bot", str(candidate), "--effort", "high", "--json"],
                                            capture_output=True, text=True, timeout=30)
                         if r.returncode == 0:
-                            say(f"Orca bot {name}: default effort -> low")
+                            say(f"Orca bot {name}: default effort -> high")
                             ok = True
                             break
                     except Exception as e:

@@ -600,7 +600,7 @@ JSON
   python3 - "$d/.claude/settings.json" <<'PY' || return 1
 import json,sys
 d=json.load(open(sys.argv[1])); e=d["env"]
-assert d["effortLevel"]=="low", d.get("effortLevel")
+assert d["effortLevel"]=="high", d.get("effortLevel")
 assert d["autoCompactWindow"]==200000, d.get("autoCompactWindow")
 assert e["BASH_MAX_OUTPUT_LENGTH"]=="12000"
 assert e["MAX_MCP_OUTPUT_TOKENS"]=="8000"
@@ -619,6 +619,8 @@ PY
   [ -e "$d/.claude/skills/orca-foreman/SKILL.md" ] || { fail "orca-foreman skill not installed"; return 1; }
   [ -e "$d/.claude/skills/scope-guard/SKILL.md" ] || { fail "scope-guard skill not installed"; return 1; }
   [ -e "$d/.claude/skills/request-efficiency/SKILL.md" ] || { fail "request-efficiency skill not installed"; return 1; }
+  [ -e "$d/.claude/skills/bot-continuity/SKILL.md" ] || { fail "bot-continuity skill not installed"; return 1; }
+  [ -e "$d/.claude/skills/ui-visual-quality/SKILL.md" ] || { fail "ui-visual-quality skill not installed"; return 1; }
   # second run must not change settings and must stay exit 0
   local before after
   before=$(cat "$d/.claude/settings.json")
@@ -678,12 +680,18 @@ FAKECLI
   assert_contains "dev/test result never defines production rules" "$(cat "$bot/SOUL.md")" || return 1
   assert_contains "Request efficiency and quality" "$(cat "$bot/SOUL.md")" || return 1
   assert_contains "batch 3–8 independent tool calls" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "Persistent long chat" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "Exact approval scope" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "UI, visual and Telegram/channel quality gate" "$(cat "$bot/SOUL.md")" || return 1
+  assert_contains "--effort high" "$(cat "$bot/SOUL.md")" || return 1
   if grep -q 'OLD POLICY' "$bot/SOUL.md"; then fail "old managed block was not replaced"; return 1; fi
   [ -e "$bot/skills/effort-policy/SKILL.md" ] || { fail "bot effort-policy skill not installed"; return 1; }
   [ -e "$bot/skills/orca-foreman/SKILL.md" ] || { fail "bot orca-foreman skill not installed"; return 1; }
   [ -e "$bot/skills/scope-guard/SKILL.md" ] || { fail "bot scope-guard skill not installed"; return 1; }
   [ -e "$bot/skills/request-efficiency/SKILL.md" ] || { fail "bot request-efficiency skill not installed"; return 1; }
-  assert_contains "bot set --bot Demo --effort low --json" "$(cat "$log")" || return 1
+  [ -e "$bot/skills/bot-continuity/SKILL.md" ] || { fail "bot bot-continuity skill not installed"; return 1; }
+  [ -e "$bot/skills/ui-visual-quality/SKILL.md" ] || { fail "bot ui-visual-quality skill not installed"; return 1; }
+  assert_contains "bot set --bot Demo --effort high --json" "$(cat "$log")" || return 1
   [ ! -e "$d/.config/systemd/user/atp-optimize.timer" ] || { fail "timer must not be installed for a staging home"; return 1; }
 
   before=$(cat "$bot/SOUL.md")

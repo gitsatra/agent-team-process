@@ -42,7 +42,7 @@ quality gates and all tests stay mandatory.
 - Read the relevant tests and docs first, then fix the root cause of each bug
   — not symptoms.
 - All acceptance tests and the owner's golden example must pass before done.
-  **Low effort is not a reason to skip tests.**
+  **Never skip tests or checks to save effort or requests.**
 - If the same error fails twice, change approach or stop and report the exact
   output; do not loop.
 - Report commands, exit codes, and concise output; keep the final answer short.

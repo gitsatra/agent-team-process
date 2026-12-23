@@ -4,7 +4,7 @@
 
 **Load:** `skills/tdd`, `skills/domains/testing`, `process/domains/testing.md`.
 
-**Model / effort:** configured model; low by default (high on evidence).
+**Model / effort:** configured model; high (current owner default).
 
 ## Definition of done
 

@@ -145,31 +145,31 @@ Details: `skills/skill-vetting/SKILL.md`.
 ## 9. Effort and model routing
 
 Cost is decided by assignment and effort. Use the configured model (e.g.
-DeepSeek V4.1 Flash 1214 on OpenCode Go): **low** (budget 50) for routine
-well-scoped work; **high** (75) for very heavy, risky, production/money,
-security, or failed work; **max** (100) only with owner approval. `medium`
-and `xhigh` are aliases for 75 (= `high`); never treat them as cheaper.
+DeepSeek V4.1 Flash 1214 on OpenCode Go). **Current owner policy: everything
+runs at `high` (budget 75)** — bot, every worker, subagent, reviewer and
+follow-up. Do not request or pass `low` anywhere. `max` (100) is only with the
+owner's explicit approval; `medium` and `xhigh` are aliases for 75 (= `high`),
+never a separate cheaper tier.
 
 | Work | Effort |
 |---|---|
-| Triage, routing, exploration, small edits | low |
-| Independent review | low (high for security/data/destructive/production) |
+| Triage, routing, exploration, small edits | high (current default) |
+| Independent review | high |
 | Hard implementation (multi-module, design), deep debugging | high |
 | Production data/deploy/rollback, pricing/payment/discount/financial work | high |
 | Researcher / skill vetting | high |
 | Owner explicitly approves max/ultra (never automatic) | max |
 
 When dispatching an Orca worker pass effort explicitly with the configured
-model (`orca orchestration worker-start ... --effort low|high --spec-file <spec>`).
-If high fails twice, ask before max; never set max yourself. Fixes to failed
-sensitive tasks stay high until resolved. Claude Code subagents inherit the
-session effort; pass per-invocation `effort` only when escalating. Request
-budget: batch 3–8 independent tool calls per turn, use Read/Edit not shell
-read/edit loops, verify once, stop with a handoff at ~40 requests / ~140k
-context; low effort must still pass every test. Skills: `skills/effort-policy`,
-`skills/orca-foreman`, `skills/scope-guard`, `skills/request-efficiency`.
-Details: `docs/claude-code.md`, `docs/orca.md`. Setup/cache:
-`docs/optimize.md`.
+model (`orca orchestration worker-start ... --effort high --spec-file <spec>`).
+If high fails twice, ask before max; never set max yourself. Claude Code
+subagents inherit the high session effort; pass per-invocation `effort: high`
+when needed. Request budget: batch 3–8 independent tool calls per turn, use
+Read/Edit not shell read/edit loops, verify once, stop with a handoff at ~40
+requests / ~140k context; every test must pass at high effort. Skills:
+`skills/effort-policy`, `skills/orca-foreman`, `skills/scope-guard`,
+`skills/request-efficiency`, `skills/bot-continuity`, `skills/ui-visual-quality`.
+Details: `docs/claude-code.md`, `docs/orca.md`, `docs/optimize.md`.
 
 ## 10. Metrics and self-improvement
 

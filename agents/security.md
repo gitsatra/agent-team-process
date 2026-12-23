@@ -6,7 +6,7 @@ and skill safety.
 **Load:** `skills/domains/security`, `process/domains/security.md`,
 `skills/skill-vetting`, `skills/evidence-verification`.
 
-**Model / effort:** configured model; low by default (high on evidence).
+**Model / effort:** configured model; high (current owner default).
 
 ## Definition of done
 

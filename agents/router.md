@@ -7,8 +7,8 @@ classify it, route it, check the evidence, deliver the result.
 
 **Tools:** all available. The router should use the cheapest sufficient model.
 
-**Model:** Sonnet / low for routing; escalate only when the request is
-genuinely ambiguous.
+**Model:** configured model / high (current owner default); remain high even
+when the request looks simple.
 
 ## Steps
 

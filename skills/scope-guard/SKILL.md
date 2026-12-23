@@ -49,6 +49,13 @@ a guessed business rule.
   one context window, stop and report so the foreman splits it. After any
   context compaction, re-read the contract, non-goals, and allowed files before
   editing.
+- Approval is exact-scope: it covers only the task, files/features and version
+  the owner was shown and named. Before push/tag/deploy, list exactly what
+  ships; never bundle other uncommitted/unpushed work from the repo or a dirty
+  tree. If scope grew, stop and ask again.
+- UI/visual/Telegram/channel changes need a real rendered dev/test preview
+  (screenshot or safe test-channel message) and the owner's approval before
+  production; follow `skills/ui-visual-quality`.
 
 ## 3. Sensitive-change gate
 

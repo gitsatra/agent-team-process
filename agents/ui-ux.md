@@ -6,7 +6,7 @@ stability.
 **Load:** `skills/domains/ui-ux`, `process/domains/ui-ux.md`,
 `skills/evidence-verification`, `skills/code-review`.
 
-**Model / effort:** configured model; low by default (high on evidence).
+**Model / effort:** configured model; high (current owner default).
 
 ## Definition of done
 

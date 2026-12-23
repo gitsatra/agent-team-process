@@ -5,7 +5,7 @@
 **Load:** `skills/domains/data`, `process/domains/data.md`,
 `skills/evidence-verification`.
 
-**Model / effort:** configured model; low by default (high on evidence).
+**Model / effort:** configured model; high (current owner default).
 
 ## Definition of done
 

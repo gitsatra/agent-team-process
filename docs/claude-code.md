@@ -44,37 +44,36 @@ Anything it would replace is backed up under `.agent-team-backup/<timestamp>/`.
 
 ## Model and effort routing
 
-Cost is decided by assignment and effort. Use the configured model (for example
-DeepSeek V4.1 Flash 1214 on OpenCode Go) with **low as the default effort**;
-escalate only on evidence.
+**Current owner policy: everything runs at `high`.** Use the configured model
+(for example DeepSeek V4.1 Flash 1214 on OpenCode Go) at high effort for the
+session, every worker, subagent, reviewer and follow-up. `low` is not used.
 
-What DeepSeek V4.1 Flash 1214 actually understands: `low` = budget 50, `high`
-= 75, `max` = 100. `medium` and `xhigh` are OpenAI-style aliases that map to 75
-— exactly the same as `high`. Do not use `medium` as a cheaper middle tier.
+What DeepSeek V4.1 Flash 1214 actually understands: `high` = budget 75, `max`
+= 100. `medium` and `xhigh` are OpenAI-style aliases that map to 75 — exactly
+the same as `high`. Do not use them as a separate tier.
 
 | Work | Effort | Why |
 |---|---|---|
-| Triage / routing | low | classification is cheap |
-| Exploration / mapping | low | breadth, not depth |
-| Implementation | low | the default workhorse |
-| Hard implementation | high | multi-module, design decisions, or low attempt failed once |
-| Independent review | low | high only for security/data/destructive changes |
-| Deep debugging | high | causal reasoning after a first failure |
-| Research / vetting | high | rare, high stakes |
+| Triage / routing | high | current owner policy (everything high) |
+| Exploration / mapping | high | current owner policy |
+| Implementation | high | current owner policy |
+| Hard implementation | high | multi-module / design decisions |
+| Independent review | high | fresh context with spec, diff, evidence |
+| Deep debugging | high | causal reasoning |
+| Research / vetting | high | high stakes |
 | Owner explicitly approves max/ultra | max | never automatic; ask if high fails twice |
 
-Set `effortLevel: "low"` in `~/.claude/settings.json` (or run
+Set `effortLevel: "high"` in `~/.claude/settings.json` (or run
 `scripts/optimize.py`). It is the default for sessions that do not pass
-`--effort`, while `--effort high` and `--effort max` still override it for hard
-tasks. `max` requires the owner's explicit approval, never an agent's own
-initiative. Do **not** set `CLAUDE_CODE_EFFORT_LEVEL`: it overrides `--effort` and
-would block per-task escalation.
+`--effort`; `--effort max` still requires the owner's explicit approval,
+never an agent's own initiative. Do **not** set `CLAUDE_CODE_EFFORT_LEVEL`: it
+overrides `--effort` and would block per-task overrides.
 
 Use the session model for the outer loop; the shipped subagent definitions use
-`model: inherit` and no fixed effort, so they inherit the session effort and a
-task-specific escalation is passed on the Agent/worker invocation. The reviewer
-still gets a fresh context: that is what makes review independent, not the
-effort knob.
+`model: inherit` and no fixed effort, so they inherit the high session effort;
+pass an explicit `effort: high` when a subagent/tool needs it, and `max` only
+after the owner's approval. The reviewer still gets a fresh context: that is
+what makes review independent, not the effort knob.
 
 ## Verification without token blow-up
 

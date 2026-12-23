@@ -19,11 +19,11 @@ Use the ones installed in `.claude/agents/`:
 
 | Agent | When | Model / effort |
 |---|---|---|
-| `router` | at the start of a non-trivial task | inherit / session effort (low) |
-| `explorer` | more than ~5 sequential lookups | inherit / session effort (low) |
-| `implementer` | specialist work without a domain persona | inherit / session effort (low) |
-| `reviewer` | before any non-trivial delivery | inherit / session effort (low; high for risky changes) |
-| `researcher` | recurring unknown domain, after triage | inherit / high |
+| `router` | at the start of a non-trivial task | configured / high (session default) |
+| `explorer` | more than ~5 sequential lookups | configured / high (session default) |
+| `implementer` | specialist work without a domain persona | configured / high (session default) |
+| `reviewer` | before any non-trivial delivery | configured / high (fresh context) |
+| `researcher` | recurring unknown domain, after triage | configured / high |
 
 Rules:
 
@@ -35,12 +35,11 @@ Rules:
 
 ## Effort routing
 
-Default is `low` (DeepSeek V4.1 Flash 1214 budget 50). Use `high` (75) only for
-hard implementation, deep debugging, risky changes, or after a low-effort
-attempt failed or was incomplete; `max` (100) only with the owner's explicit
-approval — never self-set max. On DeepSeek
-1214, `medium`/`xhigh` are aliases for `high` (75) and are not cheaper. Escalate
-on evidence, not by default. Skill: `skills/effort-policy`.
+Current owner policy: **high everywhere** (DeepSeek V4.1 Flash 1214 budget 75)
+for this session, subagents, workers and reviews. Do not use `low` for any
+task. `max` (100) only with the owner's explicit approval — never self-set
+max. On DeepSeek 1214, `medium`/`xhigh` are aliases for `high` (75) and are not
+cheaper. High effort never means skipping checks. Skill: `skills/effort-policy`.
 
 ## Evidence
 

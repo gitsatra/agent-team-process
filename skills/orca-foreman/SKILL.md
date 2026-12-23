@@ -16,10 +16,19 @@ sensitive-change gate.
 
 ## 1. Decide: do it or dispatch it
 
-- **Small/quick** (question, lookup, single edit): answer directly, no worker,
-  no plan file.
-- **Substantial** (code change, multi-step, several files, anything that will
-  outlive the chat): write a plan first, then dispatch workers.
+- **Small question/lookup/status:** answer directly, no worker, no plan file.
+- **Any project code, doc, UI, commit, tag, push or deploy change:** send it
+  to a worker, even a small fix. The main chat never edits project code
+  directly: workers run in the project worktree with the repo's own
+  `CLAUDE.md`/`AGENTS.md`, hooks and skills, and the main chat stays small
+  and reliable over a permanent chat (`skills/bot-continuity`).
+- **Substantial** (multi-step, several files, anything that will outlive the
+  chat): write a plan first, then dispatch workers.
+
+Keep `.agent/STATE.md` in the bot home current (active request, exact
+approvals, deploy ledger, in-flight workers, next step) and re-read
+`SOUL.md`, `.agent/STATE.md` and the active plan after any compaction before
+acting.
 
 ## 2. Write the plan and intent contract before dispatching
 
@@ -77,10 +86,12 @@ Workers do not see your chat or the owner prompt. Each brief must contain:
 - execution budget and efficiency: batch 3–8 independent tool calls per turn,
   use Read/Edit tools (never shell read/edit loops or heredoc rewrites), verify
   once at the end, stop and report a handoff at ~40 requests or ~140k context
-  or after two failures on the same error; all tests must pass at low effort;
+  or after two failures on the same error; all tests must pass at high effort;
 - done-criteria and the exact check/evidence to run, including the owner's
-  golden example;
-- `Effort: low|high` and a one-line reason;
+  golden example; for UI/visual/Telegram message changes include the golden
+  before/after, the real dev/test preview surface, and require screenshot /
+  rendered-preview evidence (`skills/ui-visual-quality`);
+- `Effort: high — current owner default` and a one-line reason;
 - return format: summary, files changed, evidence (command, exit, excerpt or
   ledger row), blockers, remaining `UNVERIFIED` items.
 
@@ -91,24 +102,27 @@ each with its own `--spec-file`. Use the worker effort rules in
 ```bash
 ORCA orchestration worker-start --environment local \
   --worktree <selector> --agent claude \
-  --model <configured-model> --effort low --spec-file <spec.md> --json
+  --model <configured-model> --effort high --spec-file <spec.md> --json
 ```
 
-`low` is only for routine, well-scoped work. Use `high` for very
-heavy/complex work, production data/DB/channel/deploy/restore, pricing/payment/
-discount/financial rules or bugs, security/auth/destructive changes, deep
-debugging after a failed low attempt, or after a low attempt failed or was
-incomplete. `max` is **only** allowed when the owner explicitly approved it
-for this task — never set it yourself. `medium`/`xhigh` are the same as
-`high`, never use them as a cheaper tier. A fix to a failed sensitive task
-stays `high` until resolved.
+**Current owner policy: everything runs at `high`** — bot, every worker,
+subagent, reviewer and follow-up. Never pass or request `low` for any task.
+`max` is **only** allowed when the owner explicitly approved it for this task
+— never set it yourself. `medium`/`xhigh` are the same as `high`, never use
+them as a cheaper tier.
 
 For production, DB, channel-post, pricing, auth, or other sensitive changes,
 follow the sensitive-change gate in `skills/scope-guard`: high effort for
 investigation + implementation + verification, read-only pre-state/backup,
 before/after table on 2–3 real records, explicit owner approval of the exact
-target values, minimal file diff, and rollback. Never infer production rules
-from a dev test; if dev and production disagree, stop and ask.
+target values/scope, minimal file diff, and rollback. Never infer production
+rules from a dev test; if dev and production disagree, stop and ask.
+
+Owner approval is exact-scope: before any push/tag/deploy list exactly what
+ships (tag/commit, features, changed file count). Never bundle unrelated
+uncommitted/unpushed work into a release; isolate the approved change in a
+clean worktree/branch. UI/visual work needs a real dev preview and owner
+approval before production (`skills/ui-visual-quality`).
 
 After starting workers, **end your turn**. Orca wakes you when work arrives or
 a worker reports; never poll, sleep, or run watch loops.
@@ -160,9 +174,16 @@ When a worker reports `worker_done`:
 - Expand scope beyond the owner's request, or let a worker treat existing
   owner-approved behavior as a bug without asking.
 - Infer production rules from a dev test or deploy based only on dev approval.
-- Deploy the whole dirty tree or touch production without the sensitive-change
-  gate (backup, before/after records, owner approval of exact values, minimal
-  diff, rollback).
+- Deploy the whole dirty tree, bundle unrelated uncommitted/unpushed work, or
+  act on an approval for a different task/scope.
+- Touch production without the sensitive-change gate (backup, before/after
+  records, owner approval of exact values, minimal diff, rollback).
+- Publish a UI/visual/Telegram/channel change without a real dev/test render
+  and the owner's preview approval; unit tests alone are not visual evidence.
+- Edit project code, commit, tag, push or deploy directly from the main bot
+  chat instead of a worker.
+- Report "done", "fixed", "not deployed", or a version number without checking
+  `.agent/STATE.md`, git, or read-only server state first.
 - Use `max` without the owner's explicit permission.
 - Poll, watch, or read through worker terminals; Orca wakes you.
 - Repeat a worker's whole job yourself or run extra reviewers/workers without

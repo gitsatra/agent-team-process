@@ -23,10 +23,10 @@ py -3 scripts\optimize.py
 ## What it applies
 
 1. **Claude Code settings** (`~/.claude/settings.json`):
-   - `effortLevel: "low"` (default for sessions that do not pass `--effort`;
-     `--effort high` / `--effort max` still override it per task). DeepSeek
-     1214 tiers are low=50, high=75, max=100; `medium`/`xhigh` map to 75 and
-     equal `high`.
+   - `effortLevel: "high"` (current owner policy: everything runs at high;
+     `low` is not used anywhere). `max` still requires the owner's explicit
+     approval. DeepSeek 1214 tiers: high=75, max=100; `medium`/`xhigh` map to
+     75 and equal `high`.
    - `autoCompactWindow: 200000`.
    - Removes conflicting keys: `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
      `CLAUDE_CODE_DISABLE_1M_CONTEXT`, `CLAUDE_CODE_EFFORT_LEVEL` (the last one
@@ -40,29 +40,35 @@ py -3 scripts\optimize.py
 2. **Claude Code `CLAUDE.md`**: the managed token-discipline block
    (`<!-- token-discipline:begin --> ... <!-- token-discipline:end -->`):
    short answers, narrow reads, bounded tool output, parallel tool calls,
-   combined final verification, default-low effort.
+   combined final verification, high effort everywhere.
 3. **Policy skills**: `skills/effort-policy`, `skills/orca-foreman`,
-   `skills/scope-guard` and `skills/request-efficiency` linked into
-   `~/.claude/skills/` and into every Orca bot's `skills/` folder. The
-   request-efficiency skill encodes the request budget, tool batching, Read/
-   Edit-only rule and one-time verification rules.
+   `skills/scope-guard`, `skills/request-efficiency`, `skills/bot-continuity`
+   and `skills/ui-visual-quality` linked into `~/.claude/skills/` and into
+   every Orca bot's `skills/` folder. The request-efficiency skill encodes the
+   request budget, tool batching, Read/Edit-only rule and one-time verification
+   rules; bot-continuity keeps the permanent bot chat reliable across
+   compaction; ui-visual-quality gates UI/Telegram/channel changes with real
+   dev previews.
 4. **Orca bots** (`~/.orca/bots/*`, when present):
-   - appends a managed foreman/effort/concurrency block to each bot's
-     `SOUL.md` (Orca owns `AGENTS.md`/`CLAUDE.md`, so the policy lives in
-     `SOUL.md` and the skills; Orca updates do not overwrite `SOUL.md`);
-   - runs `orca-ide bot set --bot "<name>" --effort low --json` when the
-     Orca CLI can be found, so the bot itself defaults to low;
-   - default low (DeepSeek 1214 budget 50); `--effort high` (75) only for very
-     heavy/complex work, risky (security/auth/data/destructive) changes, deep
-     debugging after a low failure, or after a low worker failed once;
+   - replaces the managed foreman/quality/continuity/effort block in each
+     bot's `SOUL.md` (Orca owns `AGENTS.md`/`CLAUDE.md`, so binding rules live
+     in `SOUL.md` and the skills; Orca updates do not overwrite `SOUL.md`);
+   - runs `orca-ide bot set --bot "<name>" --effort high --json` when the
+     Orca CLI can be found, so the bot itself defaults to high; open chats
+     pick up the bot default on their next turn;
+   - **current owner policy: high (DeepSeek 1214 budget 75) for everything** —
+     bot, every worker, subagent, reviewer and follow-up; `low` is not used.
      `--effort max` (100) **only with the owner's explicit approval** — the
      bot asks first and never sets max on its own. `medium`/`xhigh` equal
      `high` on 1214, so they are never used as a cheaper middle tier;
-   - bots pass `--model <configured-model> --effort <level>` explicitly to
+   - bots pass `--model <configured-model> --effort high` explicitly to
      `orca orchestration worker-start --environment local ...`;
    - bots plan big tasks, save a plan ending in a checklist, send
-     self-contained worker briefs, and act on new owner messages immediately
-     without waiting on running workers. Details: `docs/orca.md`.
+     self-contained worker briefs, keep `.agent/STATE.md` for permanent-chat
+     continuity, delegate all repo writes to workers, keep approvals
+     exact-scope (no giant bundled releases), gate UI/visual work on a real
+     dev preview, and act on new owner messages immediately without waiting
+     on running workers. Details: `docs/orca.md`.
 5. **Permafrost cache proxy** (vendored MIT copy in `claude/permafrost/`,
    upstream in `claude/permafrost/NOTICE.md`):
    - installs the proxy to `~/.agent-team/permafrost/` and config
@@ -106,7 +112,10 @@ requires: batch 3–8 independent tool calls per turn, use Read/Edit tools
 instead of shell read/edit loops, verify once at the end, no sleep/poll loops,
 and stop with a handoff at ~40 requests or ~140k context or after two failures
 on the same error. Quality gates are unchanged: all acceptance tests and the
-golden example must pass at low effort.
+golden example must pass at high effort (current policy).
+
+Historical note: the benchmark below was measured under the earlier
+low-effort policy before the owner switched everything to high.
 
 Low-effort benchmark on the harness task (12 public + 7 hidden tests, low
 effort, DeepSeek V4.1 Flash 1214, 22 Dec 2026) measured the policy change:
@@ -164,12 +173,13 @@ When the owner says "set up this machine from `agent-team-process`", do:
      optimized, bot policies already current, and the timer already installed.
    - `~/.agent-team/permafrost.json` exists and points at the non-local upstream.
    - `curl http://127.0.0.1:<port>/permafrost/health` returns `{"ok": true, ...}`.
-   - `~/.claude/settings.json` has `effortLevel: "low"`,
+   - `~/.claude/settings.json` has `effortLevel: "high"`,
      `autoCompactWindow: 200000`, `ENABLE_TOOL_SEARCH: "true"`, and the local
      `ANTHROPIC_BASE_URL`.
    - `~/.orca/bots/*/SOUL.md` contains `<!-- atp-effort-policy:begin -->` and
-     the `effort-policy`, `orca-foreman`, `scope-guard` and
-     `request-efficiency` skills are installed for each bot.
+     the `effort-policy`, `orca-foreman`, `scope-guard`,
+     `request-efficiency`, `bot-continuity` and `ui-visual-quality` skills
+     are installed for each bot.
    - On Linux: `systemctl --user list-timers atp-optimize.timer` shows the
      re-apply timer; on other OSes re-run the optimizer after app updates.
    - Restart open Claude Code / Orca chats so they read the new settings.

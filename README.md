@@ -71,9 +71,10 @@ py -3 "$env:USERPROFILE\.agent-team-process\scripts\optimize.py"
 
 It is idempotent, backs up every file it edits, and can be previewed with
 `--dry-run` or limited with `--no-proxy` / `--no-orca`. It also configures
-Orca bots as low-cost foremen: plan with a checklist, self-contained worker
-briefs, low effort by default, high only for heavy/risky work, and max only
-with your explicit approval. Details: [docs/optimize.md](docs/optimize.md) and
+Orca bots as persistent foremen: plan with a checklist, self-contained worker
+briefs, high effort everywhere for now (owner policy), max only with your
+explicit approval, permanent-chat state, and dev-preview gates for UI/Telegram
+work. Details: [docs/optimize.md](docs/optimize.md) and
 [docs/orca.md](docs/orca.md).
 
 ## Update
