@@ -418,6 +418,34 @@ def optimize_orca(home: Path, dry: bool) -> None:
             changed_msg=f"updated foreman/effort policy in {soul}",
             same_msg=f"Orca bot {name}: policy already current",
         )
+        # Bot-home Claude project settings: deny the Skill tool in the main chat.
+        # Long-lived bot chats otherwise replay every invoked skill body after
+        # each compaction; workers in the repo worktree still load skills.
+        settings_path = bot_dir / ".claude" / "settings.json"
+        settings = {}
+        if settings_path.exists():
+            try:
+                settings = json.loads(settings_path.read_text(encoding="utf-8"))
+            except Exception as e:
+                warn(f"cannot parse {settings_path}: {e}; not touching it")
+                settings = None
+        if isinstance(settings, dict):
+            perms = settings.setdefault("permissions", {})
+            if isinstance(perms, dict):
+                deny = perms.setdefault("deny", [])
+                if not isinstance(deny, list):
+                    deny = []
+                    perms["deny"] = deny
+                if "Skill" not in deny:
+                    deny.append("Skill")
+                    backup(settings_path, home, dry)
+                    if not dry:
+                        settings_path.parent.mkdir(parents=True, exist_ok=True)
+                        settings_path.write_text(
+                            json.dumps(settings, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8",
+                        )
+                    say(f"Orca bot {name}: main-chat Skill tool denied")
         # bot default effort = high (current owner policy)
         if orca:
             if dry:

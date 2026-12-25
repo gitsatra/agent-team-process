@@ -691,6 +691,7 @@ FAKECLI
   [ -e "$bot/skills/request-efficiency/SKILL.md" ] || { fail "bot request-efficiency skill not installed"; return 1; }
   [ -e "$bot/skills/bot-continuity/SKILL.md" ] || { fail "bot bot-continuity skill not installed"; return 1; }
   [ -e "$bot/skills/ui-visual-quality/SKILL.md" ] || { fail "bot ui-visual-quality skill not installed"; return 1; }
+  assert_contains '"Skill"' "$(cat "$bot/.claude/settings.json")" || { fail "bot main chat Skill tool not denied"; return 1; }
   assert_contains "bot set --bot Demo --effort high --json" "$(cat "$log")" || return 1
   [ ! -e "$d/.config/systemd/user/atp-optimize.timer" ] || { fail "timer must not be installed for a staging home"; return 1; }
 
